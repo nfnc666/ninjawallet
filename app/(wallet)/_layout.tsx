@@ -1,13 +1,18 @@
 import React from 'react';
 import { Redirect, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, typography } from '@/theme';
 
+/** Icon, label and breathing room, before the device's bottom inset. */
+const TAB_BAR_HEIGHT = 64;
+
 /** Tab shell for the unlocked wallet. Bounces to unlock if the session locks. */
 export default function WalletLayout() {
   const { status } = useWallet();
+  const insets = useSafeAreaInsets();
 
   if (status === 'locked') return <Redirect href="/(onboarding)/unlock" />;
   if (status === 'no-wallet') return <Redirect href="/(onboarding)/welcome" />;
@@ -25,10 +30,17 @@ export default function WalletLayout() {
         tabBarStyle: {
           backgroundColor: colors.backgroundElevated,
           borderTopColor: colors.border,
+          // Sized for this app's 12pt label; the default bar is built for 10pt.
+          height: TAB_BAR_HEIGHT + insets.bottom,
+          paddingTop: 8,
+          paddingBottom: insets.bottom + 8,
         },
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: typography.caption,
+        // The bar's column squeezes the label before the icon, and the label
+        // hides its overflow, so a shrunk label is a clipped one: "Wallet"
+        // rendered as the top half of its letters. It is not allowed to shrink.
+        tabBarLabelStyle: { ...typography.caption, flexShrink: 0 },
       }}
     >
       <Tabs.Screen
