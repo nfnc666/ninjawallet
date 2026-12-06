@@ -263,6 +263,30 @@ describe('receive', () => {
   });
 });
 
+describe('receive picker', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Receive = () => require('../receive/[symbol]').default();
+
+  it('switches to the bitcoin address when bitcoin is picked', () => {
+    const tree = render(Receive as React.ComponentType);
+    expect(textOf(tree.root)).toContain(mockWallet.addresses.evm);
+
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Asset: SepoliaETH. Tap to change.' }).props.onPress();
+    });
+    act(() => {
+      tree.root
+        .findAll((node) => node.props.accessibilityRole === 'radio' && node.props.onPress)
+        .find((node) => textOf(node).includes('Bitcoin'))
+        ?.props.onPress();
+    });
+
+    const text = textOf(tree.root);
+    expect(text).toContain(mockWallet.addresses.bitcoin);
+    expect(text).not.toContain(mockWallet.addresses.evm);
+  });
+});
+
 describe('send', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Send = () => require('../send/[symbol]').default();
