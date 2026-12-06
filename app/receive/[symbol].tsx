@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,13 @@ export default function ReceiveScreen() {
   const { network, addresses } = useWallet();
   const [copied, setCopied] = useState(false);
 
+  // Cleared on unmount, so the timer cannot fire into a closed screen.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
   const address = symbol === 'BTC' ? addresses?.bitcoin : addresses?.evm;
 
   if (address === undefined || address === null) {
@@ -33,8 +40,8 @@ export default function ReceiveScreen() {
   const handleCopy = async () => {
     await Clipboard.setStringAsync(address);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
+
 
   return (
     <ScreenBackground>
@@ -68,8 +75,16 @@ export default function ReceiveScreen() {
           <Card style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
             <Text style={styles.noticeText}>
-              This is a native SegWit (BIP-84) mainnet address derived from your phrase. This build
-              does not track a Bitcoin balance yet — check it in a block explorer.
+              This is a native SegWit (BIP-84) address on Bitcoin mainnet, derived from your
+              phrase. It is real money whatever network the Ethereum side is on.
+            </Text>
+          </Card>
+        ) : symbol !== network.currencySymbol ? (
+          <Card style={styles.notice}>
+            <Ionicons name="warning-outline" size={20} color={colors.warning} />
+            <Text style={styles.noticeText}>
+              Only send {symbol} on {network.name} to this address. The same address exists on
+              other chains, but {symbol} sent on one of them will not show up here.
             </Text>
           </Card>
         ) : !network.isMainnet ? (

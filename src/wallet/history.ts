@@ -265,9 +265,10 @@ function normaliseImage(value: unknown): string | null {
   if (value.startsWith('ipfs://')) {
     return `https://ipfs.io/ipfs/${value.slice('ipfs://'.length).replace(/^ipfs\//, '')}`;
   }
-  // Only http(s) is rendered: data: and other schemes are not worth the risk
-  // of handing an arbitrary payload to the image loader.
-  return /^https?:\/\//.test(value) ? value : null;
+  // Only https is rendered. data: and other schemes are not worth the risk of
+  // handing an arbitrary payload to the image loader, and plain http would
+  // tell anyone on the network path which NFTs this wallet is looking at.
+  return /^https:\/\//.test(value) ? value : null;
 }
 
 /**

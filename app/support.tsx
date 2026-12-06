@@ -38,6 +38,10 @@ const FAQ = [
     q: 'Can I use my phrase in another wallet?',
     a: 'Yes. It is a standard BIP-39 phrase and the addresses follow the registered paths (BIP-44 for Ethereum, BIP-84 for Bitcoin), so any compliant wallet will derive the same addresses.',
   },
+  {
+    q: 'Is there a test mode for Bitcoin?',
+    a: 'No. The Sepolia setting only covers the Ethereum side. Your Bitcoin address is on mainnet whatever that setting says, so a Bitcoin send always moves real money. Only confirmed coins are spent, and the fee and the change are shown before anything is signed. Send a small amount first.',
+  },
 ] as const;
 
 const LINKS = [

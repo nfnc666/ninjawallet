@@ -174,7 +174,15 @@ interface PressableScaleProps extends Omit<PressableProps, 'style'> {
   children: React.ReactNode;
 }
 
-/** A pressable that gives under the finger and springs back. */
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/**
+ * A pressable that gives under the finger and springs back.
+ *
+ * One element, not a pressable wrapped around an animated view: the style a
+ * caller passes — `flex: 1` in a row of buttons, say — has to land on the
+ * element the parent lays out, or the row stops sharing its width.
+ */
 export function PressableScale({
   style,
   pressedScale = 0.97,
@@ -195,7 +203,7 @@ export function PressableScale({
     }).start();
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPressIn={(event) => {
         if (!reduced) to(pressedScale);
         onPressIn?.(event);
@@ -204,10 +212,11 @@ export function PressableScale({
         if (!reduced) to(1);
         onPressOut?.(event);
       }}
+      style={[style, { transform: [{ scale }] }]}
       {...rest}
     >
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }
 

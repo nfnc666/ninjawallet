@@ -23,9 +23,13 @@ import { colors, radius, spacing, typography } from '@/theme';
  * move, and a coin the service did not report a change for shows a dash rather
  * than 0%, because unknown and flat are different things.
  */
+const EMPTY: MarketCoin[] = [];
+
 export default function Market() {
   const { currency } = useWallet();
-  const [coins, setCoins] = useState<MarketCoin[]>([]);
+  // Kept with the currency they were priced in, so a list fetched in dollars
+  // is never shown under a euro sign after the setting changes.
+  const [loaded, setLoaded] = useState<{ currency: string; coins: MarketCoin[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -38,7 +42,7 @@ export default function Market() {
     fetchMarkets(currency)
       .then((result) => {
         if (cancelled) return;
-        setCoins(result);
+        setLoaded({ currency, coins: result });
         setError(null);
       })
       .catch((caught: unknown) => {
@@ -54,6 +58,7 @@ export default function Market() {
     };
   }, [currency, nonce]);
 
+  const coins = loaded !== null && loaded.currency === currency ? loaded.coins : EMPTY;
   const searching = query.trim() !== '';
   const visible = searching
     ? searchMarkets(coins, query)

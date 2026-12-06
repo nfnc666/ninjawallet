@@ -178,18 +178,22 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     // inherit mainnet from the one before it: the app ships on a testnet on
     // purpose, and that has to hold for every new wallet, not only the first.
     setNetworkId(DEFAULT_NETWORK_ID);
-    await SecureStore.deleteItemAsync(NETWORK_PREF_KEY);
+    await SecureStore.deleteItemAsync(NETWORK_PREF_KEY).catch(() => undefined);
     setStatus('no-wallet');
   }, []);
 
   const setNetwork = useCallback(async (id: NetworkId) => {
     setNetworkId(id);
-    await SecureStore.setItemAsync(NETWORK_PREF_KEY, id);
+    // Best effort. If it cannot be saved, the next launch falls back to the
+    // testnet default, which is the safe direction to fail in.
+    await SecureStore.setItemAsync(NETWORK_PREF_KEY, id).catch(() => undefined);
   }, []);
 
   const setCurrency = useCallback(async (code: CurrencyCode) => {
     setCurrencyState(code);
-    await SecureStore.setItemAsync(CURRENCY_PREF_KEY, code);
+    // A display preference: failing to save it must not strand the screen
+    // that set it.
+    await SecureStore.setItemAsync(CURRENCY_PREF_KEY, code).catch(() => undefined);
   }, []);
 
   const withPhrase = useCallback(async <T,>(fn: (phrase: string) => Promise<T>): Promise<T> => {

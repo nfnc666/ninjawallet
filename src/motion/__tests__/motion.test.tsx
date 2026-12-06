@@ -195,3 +195,17 @@ describe('useDrawIn', () => {
     expect((value as unknown as { __getValue: () => number }).__getValue()).toBe(1);
   });
 });
+
+describe('PressableScale', () => {
+  it('puts the caller\'s layout style on the element the parent lays out', async () => {
+    // A row of buttons shares its width through `flex: 1`. If that style ends
+    // up on an inner view, every button shrinks to its label.
+    const { PressableScale } = jest.requireActual('../index') as typeof import('../index');
+    const renderer = await mount(
+      <PressableScale style={{ flex: 1 }}>
+        <Text>Send</Text>
+      </PressableScale>,
+    );
+    expect(styleOf(renderer).flex).toBe(1);
+  });
+});

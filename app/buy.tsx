@@ -20,14 +20,22 @@ import { colors, spacing, typography } from '@/theme';
 export default function BuyOrSell() {
   const { side } = useLocalSearchParams<{ side?: string }>();
   const mode: RampSide = side === 'sell' ? 'sell' : 'buy';
-  const { network, addresses } = useWallet();
+  const { network, addresses, currency } = useWallet();
 
   const availability = rampAvailability(network);
   const verb = mode === 'buy' ? 'Buy' : 'Sell';
 
   const open = () => {
     if (addresses === null) return;
-    Linking.openURL(buildRampUrl({ side: mode, network, address: addresses.evm }));
+    Linking.openURL(
+      buildRampUrl({
+        side: mode,
+        network,
+        address: addresses.evm,
+        // The currency chosen in Settings, not a fixed one.
+        fiatCurrency: currency.toUpperCase(),
+      }),
+    );
   };
 
   return (
