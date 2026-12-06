@@ -21,6 +21,9 @@ export default function WalletLayout() {
 
   return (
     <Tabs
+      // Settings is reached from the menu and the portfolio, not the bar, so
+      // its back arrow has to return where it came from.
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         // Tabs slide a little as they change, so a switch reads as moving
@@ -62,14 +65,16 @@ export default function WalletLayout() {
         }}
       />
       <Tabs.Screen
-        name="settings"
+        name="menu"
         options={{
-          title: 'Settings',
+          title: 'More',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={color} />
+            <Ionicons name="grid-outline" size={size} color={color} />
           ),
         }}
       />
+      {/* figma 249:3595 has a back arrow: settings sits under the menu. */}
+      <Tabs.Screen name="settings" options={{ title: 'Settings', href: null }} />
     </Tabs>
   );
 }

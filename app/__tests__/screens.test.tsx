@@ -746,3 +746,25 @@ describe('unlock', () => {
     expect(textOf(tree.root)).not.toContain('Too many wrong passcodes');
   });
 });
+
+describe('menu', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Menu = () => require('../(wallet)/menu').default();
+
+  it('reaches every screen off the tab bar, and offers nothing without a server', () => {
+    const tree = render(Menu as React.ComponentType);
+    const text = textOf(tree.root);
+    for (const label of ['Assets', "NFT's", 'Staking', 'Security', 'History', 'Setting', 'Support']) {
+      expect(text).toContain(label);
+    }
+    expect(text).not.toMatch(/refer/i);
+  });
+
+  it('opens settings from the Setting shortcut', () => {
+    const tree = render(Menu as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Setting' }).props.onPress();
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith('/(wallet)/settings');
+  });
+});

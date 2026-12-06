@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 462 tests, incl. BIP-39/44/84 vectors
+npm test           # 464 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -289,7 +289,7 @@ Decisions worth knowing about before trusting this with anything:
 app/                      expo-router routes
   index.tsx               entry gate: onboarding / unlock / wallet
   (onboarding)/           welcome, create, backup, verify, passcode, restore, unlock
-  (wallet)/               tabs: portfolio, swap, settings
+  (wallet)/               tabs: portfolio, swap, more (menu); settings under the menu
   coin/[symbol].tsx       asset detail
   send/[symbol].tsx       transfer: compose, review the real fee, sign, broadcast
   receive/[symbol].tsx    QR + address, with an asset picker

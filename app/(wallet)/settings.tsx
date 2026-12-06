@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
 import { shortenAddress } from '@/wallet/chain';
 import { findCurrency } from '@/wallet/currency';
-import { unlockWallet, WrongPasscodeError } from '@/wallet/keystore';
+import { LockedOutError, unlockWallet, WrongPasscodeError } from '@/wallet/keystore';
 import { NETWORKS, type NetworkId } from '@/wallet/networks';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -42,7 +42,11 @@ export default function Settings() {
       setRevealPasscode('');
     } catch (caught) {
       setRevealError(
-        caught instanceof WrongPasscodeError ? 'Wrong passcode.' : 'Could not read the wallet.',
+        caught instanceof WrongPasscodeError
+          ? 'Wrong passcode.'
+          : caught instanceof LockedOutError
+            ? 'Too many wrong passcodes. Try again later.'
+            : 'Could not read the wallet.',
       );
     }
   };
@@ -67,7 +71,7 @@ export default function Settings() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Settings" showBack={false} />
+      <ScreenHeader title="Settings" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <Section title="Network">

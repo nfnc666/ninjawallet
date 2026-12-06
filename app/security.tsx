@@ -6,7 +6,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { router } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
-import { unlockWallet, WrongPasscodeError } from '@/wallet/keystore';
+import { unlockWallet, LockedOutError, WrongPasscodeError } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -59,7 +59,11 @@ export default function Security() {
       setPasscode('');
     } catch (caught) {
       setError(
-        caught instanceof WrongPasscodeError ? 'Wrong passcode.' : 'Could not read the wallet.',
+        caught instanceof WrongPasscodeError
+          ? 'Wrong passcode.'
+          : caught instanceof LockedOutError
+            ? 'Too many wrong passcodes. Try again later.'
+            : 'Could not read the wallet.',
       );
     }
   };
