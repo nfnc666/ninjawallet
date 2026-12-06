@@ -8,7 +8,6 @@
     "scheme": "ninjawallet",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#190E23",
-    "newArchEnabled": true,
     "plugins": [
       "expo-router",
       [
@@ -38,7 +37,8 @@
         {
           "faceIDPermission": "Ninja Wallet uses Face ID to unlock your wallet."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "ios": {
       "supportsTablet": false,
