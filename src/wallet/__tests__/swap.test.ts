@@ -165,6 +165,26 @@ describe('quote parsing', () => {
     await expect(withKey(goodBody({ transaction: null }))).rejects.toThrow(/transaction to sign/i);
   });
 
+  it('refuses a transaction to any contract but the AllowanceHolder', async () => {
+    await expect(
+      withKey(goodBody({
+        transaction: { to: '0x000000000000000000000000000000000000dEaD', data: '0x00', value: '0' },
+      })),
+    ).rejects.toThrow(/unknown contract/i);
+  });
+
+  it('refuses an approval to any contract but the AllowanceHolder', async () => {
+    await expect(
+      withKey(
+        goodBody({
+          issues: { allowance: { actual: '0', spender: '0x000000000000000000000000000000000000dEaD' } },
+        }),
+        200,
+        { sellToken: USDC, buyToken: ETH },
+      ),
+    ).rejects.toThrow(/approve an unknown contract/i);
+  });
+
   it('refuses when the route has no liquidity', async () => {
     await expect(withKey(goodBody({ liquidityAvailable: false }))).rejects.toThrow(/liquidity/i);
   });

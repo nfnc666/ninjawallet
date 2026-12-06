@@ -19,6 +19,11 @@ const KEYSTORE_KEY = 'ninjawallet.keystore.v1';
  * screen, and a cancelled prompt read as "secure storage is unavailable".
  */
 const META_KEY = 'ninjawallet.meta.v1';
+/**
+ * Wrong-passcode count and the time before which no attempt is tried. Kept in
+ * the keychain, not in memory, so killing the app does not reset the count.
+ */
+const THROTTLE_KEY = 'ninjawallet.unlock.v1';
 
 export interface WalletMeta {
   /**
@@ -166,6 +171,65 @@ export async function saveWallet(
   return { addresses: deriveAddresses(normalized), biometricGate };
 }
 
+/** Wrong passcodes allowed before attempts are spaced out. */
+export const FREE_ATTEMPTS = 5;
+
+/**
+ * How long to wait after the given number of wrong passcodes. A six-digit PIN
+ * has a million values; without a wait, someone holding the phone could try
+ * them all in days. With it, the fifth miss costs 30 seconds and every miss
+ * from the ninth on costs an hour.
+ */
+export function lockoutAfter(failures: number): number {
+  if (failures < FREE_ATTEMPTS) return 0;
+  const steps = [30_000, 60_000, 5 * 60_000, 15 * 60_000];
+  return steps[failures - FREE_ATTEMPTS] ?? 60 * 60_000;
+}
+
+interface Throttle {
+  failures: number;
+  /** When the last wrong passcode was entered, ms since the epoch. */
+  at: number;
+}
+
+/** Thrown instead of trying a passcode while a wait is running. */
+export class LockedOutError extends Error {
+  constructor(readonly until: number) {
+    super('Too many wrong passcodes.');
+    this.name = 'LockedOutError';
+  }
+}
+
+async function readThrottle(): Promise<Throttle> {
+  const raw = await SecureStore.getItemAsync(THROTTLE_KEY);
+  if (raw === null) return { failures: 0, at: 0 };
+  try {
+    const parsed = JSON.parse(raw) as Partial<Throttle>;
+    const failures = Number(parsed.failures);
+    const at = Number(parsed.at);
+    if (Number.isInteger(failures) && failures >= 0 && Number.isFinite(at)) {
+      return { failures, at };
+    }
+  } catch {
+    // Fall through: an unreadable record must not hand out a fresh set of
+    // free attempts, so the next miss is already one that costs a wait.
+  }
+  return { failures: FREE_ATTEMPTS, at: 0 };
+}
+
+/**
+ * When the next passcode may be tried, or null if it may be tried now. A clock
+ * set back before the last miss restarts the wait rather than ending it.
+ */
+export async function readLockout(now: number = Date.now()): Promise<number | null> {
+  const { failures, at } = await readThrottle();
+  const wait = lockoutAfter(failures);
+  if (wait === 0) return null;
+  const from = now < at ? now : at;
+  const until = from + wait;
+  return now < until ? until : null;
+}
+
 /**
  * Decrypts the stored wallet. Throws {@link WrongPasscodeError} on a bad
  * passcode and {@link NoWalletError} when nothing is stored.
@@ -173,7 +237,11 @@ export async function saveWallet(
 export async function unlockWallet(
   passcode: string,
   onProgress?: (fraction: number) => void,
+  now: () => number = Date.now,
 ): Promise<UnlockedWallet> {
+  const until = await readLockout(now());
+  if (until !== null) throw new LockedOutError(until);
+
   const json = await SecureStore.getItemAsync(KEYSTORE_KEY);
   if (json === null) throw new NoWalletError();
   if (!isKeystoreJson(json)) {
@@ -186,9 +254,18 @@ export async function unlockWallet(
   } catch (error) {
     // ethers reports a bad password as an "invalid password" error; anything
     // else is a real fault we should not mask as a typo.
-    if (isInvalidPasswordError(error)) throw new WrongPasscodeError();
+    if (isInvalidPasswordError(error)) {
+      const { failures } = await readThrottle();
+      await SecureStore.setItemAsync(
+        THROTTLE_KEY,
+        JSON.stringify({ failures: failures + 1, at: now() }),
+        { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
+      );
+      throw new WrongPasscodeError();
+    }
     throw error;
   }
+  await SecureStore.deleteItemAsync(THROTTLE_KEY).catch(() => undefined);
 
   // decryptKeystoreJson hands back a KeystoreAccount, which carries the
   // mnemonic as entropy rather than words — rebuild the phrase from it.
@@ -210,6 +287,7 @@ export async function deleteWallet(): Promise<void> {
   // no key behind it, never a key with no marker.
   await SecureStore.deleteItemAsync(KEYSTORE_KEY);
   await SecureStore.deleteItemAsync(META_KEY);
+  await SecureStore.deleteItemAsync(THROTTLE_KEY);
 }
 
 function assertPasscode(passcode: string): void {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { copySecret } from '@/wallet/secretClipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
@@ -30,13 +30,15 @@ export default function BackupPhrase() {
   const handleCopy = async () => {
     Alert.alert(
       'Copy to clipboard?',
-      'Other apps can read the clipboard. Writing the words on paper is safer.',
+      'Other apps can read the clipboard, and it may sync to your other devices. It is emptied after 60 seconds. Writing the words on paper is safer.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Copy anyway',
           style: 'destructive',
-          onPress: () => Clipboard.setStringAsync(phrase),
+          onPress: () => {
+            copySecret(phrase).catch(() => undefined);
+          },
         },
       ],
     );

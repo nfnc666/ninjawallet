@@ -36,8 +36,12 @@ jest.mock('expo-secure-store', () => ({
 /* eslint-disable import/first */
 import {
   deleteWallet,
+  FREE_ATTEMPTS,
   hasWallet,
+  LockedOutError,
+  lockoutAfter,
   NoWalletError,
+  readLockout,
   readWalletMeta,
   saveWallet,
   unlockWallet,
@@ -50,6 +54,7 @@ const PHRASE =
 const PASSCODE = 'correct horse';
 const KEYSTORE = 'ninjawallet.keystore.v1';
 const META = 'ninjawallet.meta.v1';
+const THROTTLE = 'ninjawallet.unlock.v1';
 
 beforeEach(() => {
   mockStore.items.clear();
@@ -185,6 +190,64 @@ describe('deleteWallet', () => {
     // never a key the app no longer knows it has.
     await saveWallet(PHRASE, PASSCODE);
     await deleteWallet();
-    expect(mockStore.deletes).toEqual([KEYSTORE, META]);
+    expect(mockStore.deletes).toEqual([KEYSTORE, META, THROTTLE]);
   });
+});
+
+describe('wrong-passcode throttle', () => {
+  const T0 = 1_700_000_000_000;
+
+  async function miss(times: number, at: number) {
+    for (let i = 0; i < times; i += 1) {
+      await expect(unlockWallet('wrong passcode', undefined, () => at)).rejects.toBeInstanceOf(
+        WrongPasscodeError,
+      );
+    }
+  }
+
+  it('spaces attempts out, longer each time', () => {
+    expect(lockoutAfter(FREE_ATTEMPTS - 1)).toBe(0);
+    expect(lockoutAfter(FREE_ATTEMPTS)).toBe(30_000);
+    expect(lockoutAfter(FREE_ATTEMPTS + 3)).toBe(15 * 60_000);
+    expect(lockoutAfter(50)).toBe(60 * 60_000);
+  });
+
+  it('refuses even the right passcode while a wait runs', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await miss(FREE_ATTEMPTS, T0);
+    await expect(unlockWallet(PASSCODE, undefined, () => T0 + 29_000)).rejects.toEqual(
+      new LockedOutError(T0 + 30_000),
+    );
+    const unlocked = await unlockWallet(PASSCODE, undefined, () => T0 + 30_000);
+    expect(unlocked.phrase).toBe(PHRASE);
+  }, 30_000);
+
+  it('survives a restart, because the count is in the keychain', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await miss(FREE_ATTEMPTS, T0);
+    expect(mockStore.items.has(THROTTLE)).toBe(true);
+    expect(await readLockout(T0 + 1_000)).toBe(T0 + 30_000);
+  }, 30_000);
+
+  it('restarts the wait when the clock is set back', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await miss(FREE_ATTEMPTS, T0);
+    expect(await readLockout(T0 - 86_400_000)).toBe(T0 - 86_400_000 + 30_000);
+  }, 30_000);
+
+  it('clears the count after the right passcode', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await miss(FREE_ATTEMPTS - 1, T0);
+    await unlockWallet(PASSCODE, undefined, () => T0);
+    expect(mockStore.items.has(THROTTLE)).toBe(false);
+    await miss(FREE_ATTEMPTS - 1, T0);
+    expect(await readLockout(T0)).toBeNull();
+  }, 30_000);
+
+  it('does not hand out fresh attempts for an unreadable record', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    mockStore.items.set(THROTTLE, 'not json');
+    await miss(1, T0);
+    expect(await readLockout(T0)).not.toBeNull();
+  }, 30_000);
 });

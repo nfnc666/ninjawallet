@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Button, NinjaWordmark, ScreenBackground, TextField } from '@/components';
 import { Pop, Rise, Shake } from '@/motion';
-import { WrongPasscodeError } from '@/wallet/keystore';
+import { LockedOutError, readLockout, WrongPasscodeError } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { spacing } from '@/theme';
 
@@ -18,8 +18,30 @@ export default function Unlock() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rejections, setRejections] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // The wait outlives the app: it is read from the keychain on every visit.
+  useEffect(() => {
+    readLockout()
+      .then(setLockedUntil)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (lockedUntil === null) return;
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= lockedUntil) setLockedUntil(null);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockedUntil]);
+
+  const waiting = lockedUntil !== null && lockedUntil > now;
 
   const handleUnlock = async () => {
+    if (waiting) return;
     setBusy(true);
     setError(null);
     try {
@@ -27,8 +49,15 @@ export default function Unlock() {
       router.replace('/(wallet)');
     } catch (caught) {
       setRejections((count) => count + 1);
+      setNow(Date.now());
+      if (caught instanceof LockedOutError) setLockedUntil(caught.until);
+      if (caught instanceof WrongPasscodeError) {
+        setLockedUntil(await readLockout().catch(() => null));
+      }
       setError(
-        caught instanceof WrongPasscodeError
+        caught instanceof LockedOutError
+          ? null
+          : caught instanceof WrongPasscodeError
           ? 'Wrong passcode.'
           : caught instanceof Error
             ? caught.message
@@ -84,14 +113,18 @@ export default function Unlock() {
               placeholder="Enter your passcode"
               onSubmitEditing={handleUnlock}
               returnKeyType="go"
-              error={error ?? undefined}
+              error={
+                waiting
+                  ? `Too many wrong passcodes. Try again in ${formatWait(lockedUntil - now)}.`
+                  : (error ?? undefined)
+              }
             />
           </Shake>
 
           <Button
             label="Unlock"
             loading={busy}
-            disabled={passcode.length === 0}
+            disabled={passcode.length === 0 || waiting}
             onPress={handleUnlock}
           />
         </Rise>
@@ -102,6 +135,12 @@ export default function Unlock() {
       </View>
     </ScreenBackground>
   );
+}
+
+/** 29000 → "0:29", 3600000 → "60:00". */
+function formatWait(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({

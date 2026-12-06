@@ -112,6 +112,12 @@ jest.mock('@/wallet/useTokenBalances', () => ({
 
 jest.mock('@/wallet/usePriceSeries', () => ({ usePriceSeries: () => mockChart }));
 
+const mockLockout = { until: null as number | null };
+jest.mock('@/wallet/keystore', () => ({
+  ...jest.requireActual('@/wallet/keystore'),
+  readLockout: jest.fn(async () => mockLockout.until),
+}));
+
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 
 const mockClipboard = { value: '', setStringAsync: jest.fn(), getStringAsync: jest.fn() };
@@ -703,5 +709,40 @@ describe('help', () => {
   it('opens with no chat to type into', () => {
     const text = textOf(render(Support as React.ComponentType).root);
     expect(text).toMatch(/no live support chat/i);
+  });
+});
+
+describe('unlock', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Unlock = () => require('../(onboarding)/unlock').default();
+
+  afterEach(() => {
+    mockLockout.until = null;
+  });
+
+  it('refuses to try a passcode while the wait runs, and counts it down', async () => {
+    jest.setSystemTime(1_700_000_000_000);
+    mockLockout.until = Date.now() + 29_000;
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    act(() => {
+      tree.root.findByProps({ placeholder: 'Enter your passcode' }).props.onChangeText('123456');
+    });
+    expect(textOf(tree.root)).toContain('Too many wrong passcodes. Try again in 0:29.');
+    const button = tree.root.findAll(
+      (node) => node.props.accessibilityLabel === 'Unlock' || node.props.label === 'Unlock',
+    )[0];
+    expect(button?.props.disabled).toBe(true);
+
+    act(() => {
+      jest.advanceTimersByTime(29_000);
+    });
+    expect(textOf(tree.root)).not.toContain('Too many wrong passcodes');
+  });
+
+  it('lets a passcode be tried when there is no wait', async () => {
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    expect(textOf(tree.root)).not.toContain('Too many wrong passcodes');
   });
 });

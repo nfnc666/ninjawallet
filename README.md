@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 450 tests, incl. BIP-39/44/84 vectors
+npm test           # 462 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -260,6 +260,19 @@ Decisions worth knowing about before trusting this with anything:
   endpoints are public services; every lookup tells them which addresses you
   hold. `EXPO_PUBLIC_PRICE_API_URL`, `EXPO_PUBLIC_HISTORY_API_URL` and
   `EXPO_PUBLIC_BITCOIN_API_URL` point them at your own instance.
+- **Wrong passcodes cost time.** After five misses each attempt waits — 30
+  seconds, then a minute, five, fifteen, and an hour from the ninth on. The
+  count is kept in the keychain, so restarting the app does not reset it, and
+  setting the clock back restarts the wait instead of ending it. It is a speed
+  bump for someone holding an unlocked phone, not protection against a device
+  whose keychain has been extracted.
+- **A copied recovery phrase is wiped from the clipboard after 60 seconds.** It
+  cannot reach a copy the system already synced to another device, which the
+  warning before copying says.
+- **Swaps only go to 0x's AllowanceHolder.** Both the swap transaction and any
+  approval must name the AllowanceHolder address written into the code; a
+  quote naming any other contract is refused, even if it comes from the
+  configured endpoint.
 - **An imported private key is swept, not kept.** The key is used once to sign
   a transaction that moves its coins to this wallet's own address, then zeroed.
   A pasted key is cleared from the clipboard and only its last four characters

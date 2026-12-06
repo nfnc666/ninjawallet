@@ -17,6 +17,19 @@ import { isNativeToken, networkSupportsSwap, type Token } from './tokens';
 const SWAP_API_URL = process.env.EXPO_PUBLIC_0X_API_URL ?? 'https://api.0x.org';
 const SWAP_API_KEY = process.env.EXPO_PUBLIC_0X_API_KEY;
 
+/**
+ * 0x's AllowanceHolder on Ethereum mainnet, from docs.0x.org (core concepts,
+ * contracts). Every quote from the allowance-holder endpoint sends its
+ * transaction here and asks for approvals to it. The API response is not
+ * trusted to say so: a tampered or misconfigured endpoint (the URL can be
+ * overridden) could otherwise name a contract that takes the approved tokens.
+ */
+export const ALLOWANCE_HOLDER = '0x0000000000001fF3684f28c67538d4D072C22734';
+
+function isAllowanceHolder(address: string): boolean {
+  return address.toLowerCase() === ALLOWANCE_HOLDER.toLowerCase();
+}
+
 /** Slippage choices, in basis points. 100 bps = 1%. */
 export const SLIPPAGE_OPTIONS = [50, 100, 300] as const;
 export const DEFAULT_SLIPPAGE_BPS = 100;
@@ -147,6 +160,10 @@ export async function fetchSwapQuote(params: {
     throw new SwapUnavailableError('Quote did not include a transaction to sign.');
   }
 
+  if (!isAllowanceHolder(raw.transaction.to)) {
+    throw new SwapUnavailableError('Quote targets an unknown contract — refusing to sign it.');
+  }
+
   const buyAmount = toBigInt(raw.buyAmount, 'output amount');
   const minBuyAmount = toBigInt(raw.minBuyAmount, 'minimum output');
 
@@ -157,6 +174,9 @@ export async function fetchSwapQuote(params: {
 
   const allowance = raw.issues?.allowance ?? null;
   const spender = typeof allowance?.spender === 'string' ? allowance.spender : null;
+  if (spender !== null && !isAllowanceHolder(spender)) {
+    throw new SwapUnavailableError('Quote asks to approve an unknown contract — refusing it.');
+  }
 
   return {
     sellToken,
