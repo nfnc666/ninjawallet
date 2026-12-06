@@ -10,6 +10,7 @@ import {
   outputScriptFor,
   planSpend,
   signSpend,
+  verifyCoins,
   type Utxo,
 } from '../bitcoinSend';
 import { paths } from '../derivation';
@@ -403,5 +404,88 @@ describe('broadcast', () => {
     global.fetch = jest.fn() as unknown as typeof fetch;
     await expect(broadcast('hello')).rejects.toThrow(/serialised/);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('verifyCoins', () => {
+  const script = outputScriptFor(OURS);
+
+  function funding(amount: bigint, to: Uint8Array = script) {
+    const raw = btc.RawTx.encode({
+      version: 2,
+      segwitFlag: false,
+      inputs: [
+        {
+          txid: new Uint8Array(32).fill(7),
+          index: 0,
+          finalScriptSig: new Uint8Array(),
+          sequence: 0xffffffff,
+        },
+      ],
+      outputs: [
+        { amount: 1_000n, script: to },
+        { amount, script: to },
+      ],
+      witnesses: [],
+      lockTime: 0,
+    });
+    const txid = hexlify(getBytes(sha256(sha256(raw))).reverse()).slice(2);
+    return { txid, raw };
+  }
+
+  it('accepts a coin the funding transaction really pays', async () => {
+    const prev = funding(50_000n);
+    await expect(
+      verifyCoins(
+        [{ txid: prev.txid, vout: 1, value: 50_000n }],
+        () => script,
+        async () => prev.raw,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a coin whose value the explorer misreported', async () => {
+    const prev = funding(50_000n);
+    await expect(
+      verifyCoins(
+        [{ txid: prev.txid, vout: 1, value: 5_000n }],
+        () => script,
+        async () => prev.raw,
+      ),
+    ).rejects.toThrow(/not what the explorer reported/);
+  });
+
+  it('refuses a coin paid to a different script', async () => {
+    const prev = funding(50_000n, outputScriptFor(THEIRS));
+    await expect(
+      verifyCoins(
+        [{ txid: prev.txid, vout: 1, value: 50_000n }],
+        () => script,
+        async () => prev.raw,
+      ),
+    ).rejects.toThrow(/not what the explorer reported/);
+  });
+
+  it('refuses bytes that do not hash to the coin’s txid', async () => {
+    const real = funding(50_000n);
+    const forged = funding(90_000n);
+    await expect(
+      verifyCoins(
+        [{ txid: real.txid, vout: 1, value: 90_000n }],
+        () => script,
+        async () => forged.raw,
+      ),
+    ).rejects.toThrow(/different transaction/);
+  });
+
+  it('refuses an output index the transaction does not have', async () => {
+    const prev = funding(50_000n);
+    await expect(
+      verifyCoins(
+        [{ txid: prev.txid, vout: 5, value: 50_000n }],
+        () => script,
+        async () => prev.raw,
+      ),
+    ).rejects.toThrow(/not what the explorer reported/);
   });
 });

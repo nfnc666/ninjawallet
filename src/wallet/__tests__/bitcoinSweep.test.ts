@@ -159,15 +159,23 @@ describe('planSweep', () => {
 describe('signSweep', () => {
   const sources = sweepSources(freshKey());
   const legacyPrev = previousTx(sources.p2pkh.script, 40_000n);
+  const segwitPrev = previousTx(sources.p2wpkh.script, 30_000n);
+  const wrappedPrev = previousTx(sources['p2sh-p2wpkh'].script, 20_000n);
+  const raws = new Map([legacyPrev, segwitPrev, wrappedPrev].map((t) => [t.txid, t.raw]));
+  const rawFor = async (txid: string) => {
+    const raw = raws.get(txid);
+    if (raw === undefined) throw new Error(`unexpected ${txid}`);
+    return raw;
+  };
 
   const inputs: SweepInput[] = [
     {
-      ...utxo(30_000, { txid: 'b'.repeat(64) }),
+      ...utxo(30_000, { txid: segwitPrev.txid }),
       source: 'p2wpkh',
       address: sources.p2wpkh.address,
     },
     {
-      ...utxo(20_000, { txid: 'c'.repeat(64) }),
+      ...utxo(20_000, { txid: wrappedPrev.txid }),
       source: 'p2sh-p2wpkh',
       address: sources['p2sh-p2wpkh'].address,
     },
@@ -175,10 +183,7 @@ describe('signSweep', () => {
     { ...utxo(25_000, { txid: 'd'.repeat(64) }), source: 'p2tr', address: sources.p2tr.address },
   ];
   const plan = planSweep({ inputs, to: OURS, feeRate: 5 });
-  const fetchRaw = async (txid: string) => {
-    if (txid !== legacyPrev.txid) throw new Error(`unexpected ${txid}`);
-    return legacyPrev.raw;
-  };
+  const fetchRaw = rawFor;
 
   it('spends from all four address forms in one transaction', async () => {
     const signed = await signSweep({
@@ -287,15 +292,23 @@ describe('signatures, checked independently', () => {
   const pub = getBytes(SigningKey.computePublicKey(hexlify(KEY_BYTES), true));
   const pubkeyHash = getBytes(ripemd160(sha256(pub)));
   const legacyPrev = previousTx(sources.p2pkh.script, 40_000n);
+  const segwitPrev = previousTx(sources.p2wpkh.script, 30_000n);
+  const wrappedPrev = previousTx(sources['p2sh-p2wpkh'].script, 20_000n);
+  const raws = new Map([legacyPrev, segwitPrev, wrappedPrev].map((t) => [t.txid, t.raw]));
+  const rawFor = async (txid: string) => {
+    const raw = raws.get(txid);
+    if (raw === undefined) throw new Error(`unexpected ${txid}`);
+    return raw;
+  };
 
   const inputs: SweepInput[] = [
     {
-      ...utxo(30_000, { txid: 'b'.repeat(64) }),
+      ...utxo(30_000, { txid: segwitPrev.txid }),
       source: 'p2wpkh',
       address: sources.p2wpkh.address,
     },
     {
-      ...utxo(20_000, { txid: 'c'.repeat(64) }),
+      ...utxo(20_000, { txid: wrappedPrev.txid }),
       source: 'p2sh-p2wpkh',
       address: sources['p2sh-p2wpkh'].address,
     },
@@ -325,7 +338,7 @@ describe('signatures, checked independently', () => {
       privateKey: freshKey(),
       plan,
       to: OURS,
-      fetchRawTransaction: async () => legacyPrev.raw,
+      fetchRawTransaction: rawFor,
     });
     const tx = btc.RawTx.decode(getBytes(`0x${signed.hex}`));
     // The decoder holds txids in display order; on the wire, and in the
@@ -370,7 +383,7 @@ describe('signatures, checked independently', () => {
       privateKey: freshKey(),
       plan,
       to: OURS,
-      fetchRawTransaction: async () => legacyPrev.raw,
+      fetchRawTransaction: rawFor,
     });
     const tx = btc.RawTx.decode(getBytes(`0x${signed.hex}`));
     const index = 2;

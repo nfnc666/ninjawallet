@@ -24,6 +24,8 @@ import {
   isBitcoinAddress,
   planSpend,
   signSpend,
+  outputScriptFor,
+  verifyCoins,
   type FeeRates,
   type SpendPlan,
 } from '@/wallet/bitcoinSend';
@@ -384,6 +386,10 @@ function BitcoinSend() {
         setError('Your coins changed since the review, so the fee did too. Check it again.');
         return;
       }
+
+      // The explorer's word for what each coin is worth is checked against
+      // the transaction that created it before anything is signed.
+      await verifyCoins(fresh.inputs, () => outputScriptFor(from));
 
       const signed = await withPhrase(async (phrase) =>
         signSpend({ phrase, plan: fresh, to: to.trim(), fromAddress: from }),

@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 471 tests, incl. BIP-39/44/84 vectors
+npm test           # 476 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -244,6 +244,10 @@ Decisions worth knowing about before trusting this with anything:
   signatures against a BIP-143 hash written independently from the BIP. Only
   confirmed coins are spent, and the transaction is re-planned immediately
   before signing — if the fee or the change moved, it goes back to review.
+  Each coin's value is checked against the transaction that created it
+  before signing, because a segwit signature commits only to its own
+  input's value and an explorer that lied about values could otherwise
+  inflate the fee.
 - **A lock closes everything.** Screens pushed above the tabs — a coin, a send
   form, the security screen with the phrase revealed — used to survive an
   auto-lock. The root layout now dismisses them and shows the unlock screen.

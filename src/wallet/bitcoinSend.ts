@@ -303,6 +303,75 @@ export function signSpend(params: {
   }
 }
 
+/** Fetches a transaction's raw bytes from the explorer. */
+export async function fetchRawTransaction(txid: string): Promise<Uint8Array> {
+  if (!/^[0-9a-f]{64}$/i.test(txid)) throw new Error('Not a transaction id.');
+
+  let response: Response;
+  try {
+    response = await fetch(`${BITCOIN_API_URL}/tx/${txid}/hex`);
+  } catch (caught) {
+    throw new BitcoinUnavailableError(
+      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+    );
+  }
+  if (!response.ok)
+    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
+
+  const hex = (await response.text()).trim();
+  if (!/^([0-9a-f]{2})+$/i.test(hex)) {
+    throw new BitcoinUnavailableError('The explorer returned something that is not a transaction.');
+  }
+  return Uint8Array.from(hex.match(/../g) as string[], (byte) => parseInt(byte, 16));
+}
+
+/**
+ * Checks each coin's value and script against the transaction that created
+ * it, rather than taking the explorer's word.
+ *
+ * A segwit v0 signature commits to the value of its own input only. An
+ * explorer that lies about values can collect two signatures over the same
+ * spend, each believing a different coin is smaller, and combine them into a
+ * transaction that pays far more fee than was reviewed. The previous
+ * transaction is hashed here and must match the txid, so its outputs cannot
+ * be invented.
+ */
+export async function verifyCoins(
+  coins: readonly Pick<Utxo, 'txid' | 'vout' | 'value'>[],
+  scriptFor: (coin: Pick<Utxo, 'txid' | 'vout' | 'value'>) => Uint8Array,
+  fetchRaw: (txid: string) => Promise<Uint8Array> = fetchRawTransaction,
+): Promise<void> {
+  for (const coin of coins) {
+    // A failed fetch keeps its own message; only bytes that will not parse
+    // are reported as a failed check.
+    const raw = await fetchRaw(coin.txid);
+    let previous: btc.Transaction;
+    try {
+      previous = btc.Transaction.fromRaw(raw, {
+        allowUnknownOutputs: true,
+        allowUnknownInputs: true,
+        disableScriptCheck: true,
+      });
+    } catch {
+      throw new Error('A coin could not be checked against its transaction. Not signing.');
+    }
+    if (previous.id !== coin.txid.toLowerCase()) {
+      throw new Error('The explorer sent a different transaction than the coin names. Not signing.');
+    }
+    const output = coin.vout < previous.outputsLength ? previous.getOutput(coin.vout) : null;
+    const expected = scriptFor(coin);
+    if (
+      output === null ||
+      output.amount !== coin.value ||
+      output.script === undefined ||
+      output.script.length !== expected.length ||
+      output.script.some((byte, i) => byte !== expected[i])
+    ) {
+      throw new Error('A coin is not what the explorer reported. Not signing.');
+    }
+  }
+}
+
 /** Broadcasts a signed transaction and returns its id. */
 export async function broadcast(hex: string): Promise<string> {
   if (!/^[0-9a-f]+$/i.test(hex)) throw new Error('Not a serialised transaction.');

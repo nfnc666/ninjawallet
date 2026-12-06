@@ -1,13 +1,13 @@
 import * as btc from '@scure/btc-signer';
 import { pubECDSA, pubSchnorr } from '@scure/btc-signer/utils.js';
 
-import { BITCOIN_API_URL, BitcoinUnavailableError } from './bitcoin';
 import {
   DUST_SATS,
   MAX_FEE_RATE,
   outputScriptFor,
   type SignedSpend,
   type Utxo,
+  verifyCoins,
 } from './bitcoinSend';
 
 /**
@@ -222,6 +222,11 @@ export async function signSweep(params: {
           nonWitnessUtxo: await fetchRawTransaction(input.txid),
         });
       } else {
+        // Taproot signatures commit to every input's value; segwit v0 ones
+        // do not, so those values are checked against their transactions.
+        if (input.source !== 'p2tr') {
+          await verifyCoins([input], () => details.script, fetchRawTransaction);
+        }
         tx.addInput({
           txid: input.txid,
           index: input.vout,
@@ -248,23 +253,4 @@ export async function signSweep(params: {
 }
 
 /** Fetches a transaction's raw bytes, for signing a legacy input. */
-export async function fetchRawTransaction(txid: string): Promise<Uint8Array> {
-  if (!/^[0-9a-f]{64}$/i.test(txid)) throw new Error('Not a transaction id.');
-
-  let response: Response;
-  try {
-    response = await fetch(`${BITCOIN_API_URL}/tx/${txid}/hex`);
-  } catch (caught) {
-    throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
-    );
-  }
-  if (!response.ok)
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
-
-  const hex = (await response.text()).trim();
-  if (!/^([0-9a-f]{2})+$/i.test(hex)) {
-    throw new BitcoinUnavailableError('The explorer returned something that is not a transaction.');
-  }
-  return Uint8Array.from(hex.match(/../g) as string[], (byte) => parseInt(byte, 16));
-}
+export { fetchRawTransaction } from './bitcoinSend';
