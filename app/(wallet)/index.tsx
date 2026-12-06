@@ -84,14 +84,24 @@ export default function Portfolio() {
             <Text style={styles.greeting}>Main balance</Text>
             <Text style={styles.networkName}>{network.name}</Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            hitSlop={12}
-            onPress={() => router.push('/(wallet)/settings')}
-          >
-            <Ionicons name="settings-outline" size={22} color={colors.text} />
-          </Pressable>
+          <View style={styles.topActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="History"
+              hitSlop={12}
+              onPress={() => router.push('/history')}
+            >
+              <Ionicons name="time-outline" size={22} color={colors.text} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={12}
+              onPress={() => router.push('/(wallet)/settings')}
+            >
+              <Ionicons name="settings-outline" size={22} color={colors.text} />
+            </Pressable>
+          </View>
         </View>
 
         <Rise>
@@ -256,6 +266,11 @@ function ActionButton({
 }
 
 const styles = StyleSheet.create({
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xl,
+  },
   content: {
     gap: spacing.xl,
     paddingBottom: spacing.xxxl,

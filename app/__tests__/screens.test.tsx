@@ -62,6 +62,12 @@ const mockTokens = {
   error: null as string | null,
   refresh: jest.fn(),
 };
+const mockActivity = {
+  items: [] as unknown[],
+  failed: [] as string[],
+  loading: false,
+  refresh: jest.fn(),
+};
 const mockPrices = {
   prices: { BTC: 40_000 } as Record<string, number>,
   loading: false,
@@ -88,6 +94,8 @@ jest.mock('@/wallet/useBalance', () => ({ useBalance: () => mockBalance }));
 jest.mock('@/wallet/useHistory', () => ({ useHistory: () => mockHistory }));
 
 jest.mock('@/wallet/useBitcoin', () => ({ useBitcoin: () => mockBitcoin }));
+
+jest.mock('@/wallet/useActivity', () => ({ useActivity: () => mockActivity }));
 
 // The send form asks the explorer for fee rates on mount; keep it off the network.
 jest.mock('@/wallet/bitcoinSend', () => ({
@@ -163,6 +171,8 @@ beforeEach(() => {
   mockBitcoin.error = null;
   mockBitcoin.loading = false;
   mockPrices.prices = { BTC: 40_000 };
+  mockActivity.items = [];
+  mockActivity.failed = [];
   mockTokens.balances = {};
   mockTokens.error = null;
   mockTokens.loading = false;
@@ -464,5 +474,45 @@ describe('tokens on mainnet', () => {
     mockTokens.error = 'Could not read token balances.';
     const text = textOf(render(Portfolio as React.ComponentType).root);
     expect(text).not.toContain('0 USDC');
+  });
+});
+
+describe('history', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const History = () => require('../history').default();
+
+  it('says there is nothing yet rather than showing an empty page', () => {
+    mockActivity.items = [];
+    const text = textOf(render(History as React.ComponentType).root);
+    expect(text).toMatch(/no activity yet/i);
+  });
+
+  it('groups movements and shows each in the coin that moved', () => {
+    mockActivity.items = [
+      {
+        key: 'a',
+        symbol: 'BTC',
+        unit: { symbol: 'BTC', decimals: 8, precision: 8 },
+        chain: 'bitcoin',
+        entry: {
+          hash: 'ff',
+          direction: 'in',
+          value: 12_000_000n,
+          counterparty: null,
+          timestamp: null,
+          succeeded: true,
+          fee: null,
+        },
+      },
+    ];
+    const text = textOf(render(History as React.ComponentType).root);
+    expect(text).toContain('PENDING…');
+    expect(text).toContain('+0.12 BTC');
+  });
+
+  it('names a source it could not read instead of hiding the gap', () => {
+    mockActivity.failed = ['BTC'];
+    const text = textOf(render(History as React.ComponentType).root);
+    expect(text).toMatch(/could not read BTC/i);
   });
 });
