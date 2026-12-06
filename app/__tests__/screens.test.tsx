@@ -34,6 +34,7 @@ const mockWallet = {
   createWallet: jest.fn(),
   retryLoad: jest.fn(),
   network: NETWORKS.sepolia,
+  currency: 'usd' as const,
 };
 const mockBalance = { value: parseEther('1.5'), loading: false, error: null, refresh: jest.fn() };
 const mockChart = {
@@ -294,25 +295,50 @@ describe('send', () => {
   });
 });
 
+/**
+ * The holding under the coin card is two separate lines — the amount, then
+ * the ticker — so it is read through the label that speaks it as one.
+ */
+function holdingOf(root: ReactTestInstance): string | null {
+  const [node] = root.findAll(
+    (candidate) =>
+      candidate.props.accessible === true &&
+      typeof candidate.props.accessibilityLabel === 'string' &&
+      candidate.props.accessibilityRole === undefined,
+  );
+  return (node?.props.accessibilityLabel as string | undefined) ?? null;
+}
+
 describe('coin detail', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Coin = () => require('../coin/[symbol]').default();
 
   it('shows the balance for the native coin', () => {
-    const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toContain('1.5 SepoliaETH');
+    expect(holdingOf(render(Coin as React.ComponentType).root)).toBe('1.5 SepoliaETH');
   });
 
   it('says the list is empty rather than showing nothing at all', () => {
     const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toMatch(/no transactions yet/i);
+    expect(text).toMatch(/don.t have any SepoliaETH activity yet/i);
+  });
+
+  it('says a testnet coin has no price rather than charting one', () => {
+    const text = textOf(render(Coin as React.ComponentType).root);
+    expect(text).toContain('No market price');
+    expect(text).not.toContain('$');
+  });
+
+  it('offers activity and facts about the asset', () => {
+    const text = textOf(render(Coin as React.ComponentType).root);
+    expect(text).toContain('ACTIVITY');
+    expect(text).toContain('ABOUT');
   });
 
   it('surfaces a history failure instead of showing it as an empty history', () => {
     mockHistory.error = 'Explorer returned 500.';
     const text = textOf(render(Coin as React.ComponentType).root);
     expect(text).toContain('Explorer returned 500.');
-    expect(text).not.toMatch(/no transactions yet/i);
+    expect(text).not.toMatch(/activity yet/i);
   });
 
   it('lists transactions when there are some', () => {
@@ -334,9 +360,10 @@ describe('coin detail', () => {
 
   it('shows the real Bitcoin balance, read from the bitcoin chain', () => {
     mockParams.symbol = 'BTC';
-    const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toContain('0.25 BTC');
-    expect(text).toContain('Bitcoin mainnet');
+    const tree = render(Coin as React.ComponentType);
+    expect(holdingOf(tree.root)).toBe('0.25 BTC');
+    // Mainnet bitcoin keeps a real value even while Ethereum is on a testnet.
+    expect(textOf(tree.root)).toContain('$10,000');
   });
 
   it('says the Bitcoin balance is mainnet money even on a testnet', () => {
@@ -348,9 +375,9 @@ describe('coin detail', () => {
   it('keeps unconfirmed bitcoin out of the balance and says so', () => {
     mockParams.symbol = 'BTC';
     mockBitcoin.balance = { confirmed: 25_000_000n, pending: 5_000_000n, txCount: 3 };
-    const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toContain('0.25 BTC');
-    expect(text).toMatch(/\+0\.05 BTC unconfirmed/);
+    const tree = render(Coin as React.ComponentType);
+    expect(holdingOf(tree.root)).toBe('0.25 BTC');
+    expect(textOf(tree.root)).toMatch(/\+0\.05 BTC unconfirmed/);
   });
 
   it('lists bitcoin transactions in BTC, not in ether', () => {
@@ -414,9 +441,9 @@ describe('tokens on mainnet', () => {
 
   it('shows the token balance on its own screen', () => {
     mockParams.symbol = 'USDC';
-    const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toContain('250 USDC');
-    expect(text).toContain('$250');
+    const tree = render(Coin as React.ComponentType);
+    expect(holdingOf(tree.root)).toBe('250 USDC');
+    expect(textOf(tree.root)).toContain('$250');
   });
 
   it('says gas is paid in ether, not in the token being sent', () => {

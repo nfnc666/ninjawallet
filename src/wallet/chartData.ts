@@ -149,3 +149,22 @@ export function toPolyline(
     y: span === 0 ? height / 2 : height - ((point.price - low) / span) * height,
   }));
 }
+
+/**
+ * A price series re-expressed as the value of a fixed holding: every point is
+ * `amount` coins at that moment's price.
+ *
+ * This is what the coin screen's "Balance" view draws. It is the value of what
+ * the wallet holds *now* at each past price — not a history of the balance,
+ * which would need every past transfer — and the screen labels it that way.
+ */
+export function scaleSeries(series: PriceSeries, amount: number): PriceSeries {
+  if (!Number.isFinite(amount) || amount < 0) return { points: [], low: 0, high: 0, changePercent: 0 };
+  return {
+    points: series.points.map((point) => ({ timestamp: point.timestamp, price: point.price * amount })),
+    low: series.low * amount,
+    high: series.high * amount,
+    // A constant factor does not change the relative move.
+    changePercent: amount === 0 ? 0 : series.changePercent,
+  };
+}

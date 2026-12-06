@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
-import { toPolyline, type PriceSeries } from '@/wallet/chartData';
+import { toPolyline, type PricePoint, type PriceSeries } from '@/wallet/chartData';
 import { formatFiat } from '@/wallet/prices';
 import type { CurrencyCode } from '@/wallet/currency';
 import { useDrawIn } from '@/motion';
@@ -17,6 +17,15 @@ interface PriceChartProps {
   series: PriceSeries;
   currency: CurrencyCode;
   height?: number;
+  /**
+   * `plain` sits on the page and carries its own readout. `card` sits on the
+   * design's gradient card (figma 249:1768): the line and its labels go white,
+   * the high and low label their own hairlines, and the owner shows the
+   * scrubbed value in its own header through `onScrub`.
+   */
+  variant?: 'plain' | 'card';
+  /** Called with the point under the finger, and with null when it lifts. */
+  onScrub?: (point: PricePoint | null) => void;
 }
 
 /**
@@ -38,12 +47,22 @@ interface PriceChartProps {
  * fades up behind it. That is the one flourish, and it reads in the direction
  * time runs. It replays when the range changes, because that is a new series.
  */
-export function PriceChart({ series, currency, height = 180 }: PriceChartProps) {
+export function PriceChart({
+  series,
+  currency,
+  height = 180,
+  variant = 'plain',
+  onScrub,
+}: PriceChartProps) {
   const [width, setWidth] = useState(0);
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
 
+  const onCard = variant === 'card';
   const rising = series.changePercent >= 0;
-  const lineColor = rising ? colors.positive : colors.negative;
+  // On the gradient card the direction is already stated in the change pill
+  // above, and teal or red on orange fails contrast, so the line is white.
+  const lineColor = onCard ? '#FFFFFF' : rising ? colors.positive : colors.negative;
+  const ruleColor = onCard ? 'rgba(255,255,255,0.45)' : colors.border;
 
   // Inset by half the stroke width, otherwise the 2px line is clipped in half
   // at the left and right edges and at the exact high and low.
@@ -93,7 +112,14 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
   const scrubTo = (x: number) => {
     if (geometry.length === 0 || width <= 0) return;
     const ratio = Math.min(Math.max(x / width, 0), 1);
-    setScrubIndex(Math.round(ratio * (geometry.length - 1)));
+    const index = Math.round(ratio * (geometry.length - 1));
+    setScrubIndex(index);
+    onScrub?.(series.points[index] ?? null);
+  };
+
+  const release = () => {
+    setScrubIndex(null);
+    onScrub?.(null);
   };
 
   const scrubbed =
@@ -103,7 +129,9 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
   if (series.points.length === 0) {
     return (
       <View style={[styles.empty, { height }]}>
-        <Text style={styles.emptyText}>No price history for this range.</Text>
+        <Text style={[styles.emptyText, onCard && styles.emptyOnCard]}>
+          No price history for this range.
+        </Text>
       </View>
     );
   }
@@ -117,6 +145,13 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
         `change ${series.changePercent.toFixed(2)} percent.`
       }
     >
+      {onCard ? (
+        <View style={styles.cardBound}>
+          <Text style={styles.cardBoundText}>{formatFiat(series.high, currency)}</Text>
+        </View>
+      ) : null}
+
+      {onCard ? null : (
       <View style={styles.readout}>
         <Text style={styles.readoutValue}>
           {scrubbed !== null
@@ -129,6 +164,7 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
             : 'High in this range'}
         </Text>
       </View>
+      )}
 
       <View
         style={{ height }}
@@ -137,8 +173,8 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
         onMoveShouldSetResponder={() => true}
         onResponderGrant={(event) => scrubTo(event.nativeEvent.locationX)}
         onResponderMove={(event) => scrubTo(event.nativeEvent.locationX)}
-        onResponderRelease={() => setScrubIndex(null)}
-        onResponderTerminate={() => setScrubIndex(null)}
+        onResponderRelease={release}
+        onResponderTerminate={release}
       >
         {width > 0 && linePath !== null ? (
           <Svg width={width} height={height}>
@@ -150,13 +186,13 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
             </Defs>
 
             {/* Hairline rules at the high and the low — the only grid there is. */}
-            <Line x1={0} y1={0.5} x2={width} y2={0.5} stroke={colors.border} strokeWidth={1} />
+            <Line x1={0} y1={0.5} x2={width} y2={0.5} stroke={ruleColor} strokeWidth={1} />
             <Line
               x1={0}
               y1={height - 0.5}
               x2={width}
               y2={height - 0.5}
-              stroke={colors.border}
+              stroke={ruleColor}
               strokeWidth={1}
             />
 
@@ -189,7 +225,12 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
                   strokeWidth={1}
                 />
                 {/* Surface ring keeps the dot legible where it sits on the line. */}
-                <Circle cx={scrubPoint.x} cy={scrubPoint.y} r={6} fill={colors.background} />
+                <Circle
+                  cx={scrubPoint.x}
+                  cy={scrubPoint.y}
+                  r={6}
+                  fill={onCard ? colors.gradientHero[1] : colors.background}
+                />
                 <Circle cx={scrubPoint.x} cy={scrubPoint.y} r={4} fill={lineColor} />
               </>
             ) : null}
@@ -197,10 +238,16 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
         ) : null}
       </View>
 
-      <View style={styles.bounds}>
-        <Text style={styles.boundLabel}>Low {formatFiat(series.low, currency)}</Text>
-        <Text style={styles.boundLabel}>High {formatFiat(series.high, currency)}</Text>
-      </View>
+      {onCard ? (
+        <View style={styles.cardBound}>
+          <Text style={styles.cardBoundText}>{formatFiat(series.low, currency)}</Text>
+        </View>
+      ) : (
+        <View style={styles.bounds}>
+          <Text style={styles.boundLabel}>Low {formatFiat(series.low, currency)}</Text>
+          <Text style={styles.boundLabel}>High {formatFiat(series.high, currency)}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -216,6 +263,10 @@ const styles = StyleSheet.create({
   },
   // Text keeps its ink token rather than taking the line's colour.
   boundLabel: { ...typography.caption, color: colors.textMuted },
+  // figma: the high and low sit above and below their rules, left-aligned.
+  cardBound: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  cardBoundText: { ...typography.caption, color: '#FFFFFF', fontWeight: '700' },
   empty: { alignItems: 'center', justifyContent: 'center' },
   emptyText: { ...typography.bodySmall, color: colors.textMuted },
+  emptyOnCard: { color: '#FFFFFF' },
 });

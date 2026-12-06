@@ -1,5 +1,6 @@
 import {
   CHART_RANGES,
+  scaleSeries,
   DEFAULT_RANGE,
   fetchPriceSeries,
   toPolyline,
@@ -193,5 +194,34 @@ describe('fetchPriceSeries', () => {
   it('copes with a body that has no prices array', async () => {
     mockFetch({ body: {} });
     await expect(fetchPriceSeries('ETH')).resolves.toMatchObject({ points: [] });
+  });
+});
+
+describe('scaleSeries', () => {
+  const series = toSeries([
+    [1, 100],
+    [2, 150],
+  ]);
+
+  it('values a fixed holding at each past price', () => {
+    const value = scaleSeries(series, 2);
+    expect(value.points.map((point) => point.price)).toEqual([200, 300]);
+    expect(value.low).toBe(200);
+    expect(value.high).toBe(300);
+  });
+
+  it('keeps the relative move, which a constant factor cannot change', () => {
+    expect(scaleSeries(series, 3).changePercent).toBeCloseTo(series.changePercent, 9);
+  });
+
+  it('is flat at zero for an empty holding, not a copy of the price', () => {
+    const value = scaleSeries(series, 0);
+    expect(value.high).toBe(0);
+    expect(value.changePercent).toBe(0);
+  });
+
+  it('refuses a nonsensical amount rather than drawing it', () => {
+    expect(scaleSeries(series, Number.NaN).points).toEqual([]);
+    expect(scaleSeries(series, -1).points).toEqual([]);
   });
 });
