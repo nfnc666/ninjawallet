@@ -516,3 +516,31 @@ describe('history', () => {
     expect(text).toMatch(/could not read BTC/i);
   });
 });
+
+describe('assets', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Assets = () => require('../assets').default();
+
+  it('lists what the wallet holds with its amount', () => {
+    const text = textOf(render(Assets as React.ComponentType).root);
+    expect(text).toContain('1.5 SepoliaETH');
+    expect(text).toContain('0.25 BTC');
+  });
+
+  it('values bitcoin but never the testnet coin', () => {
+    const text = textOf(render(Assets as React.ComponentType).root);
+    expect(text).toContain('$10,000');
+    expect(text.match(/\$/g)?.length).toBe(1);
+  });
+
+  it('can narrow the list to what is held', () => {
+    mockBitcoin.balance = { confirmed: 0n, pending: 0n, txCount: 0 };
+    const tree = render(Assets as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Only show assets I hold' }).props.onPress();
+    });
+    const text = textOf(tree.root);
+    expect(text).toContain('SepoliaETH');
+    expect(text).not.toContain('Bitcoin');
+  });
+});

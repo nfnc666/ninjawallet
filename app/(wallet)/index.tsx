@@ -194,7 +194,12 @@ export default function Portfolio() {
           />
         </View>
 
-        <Text style={styles.sectionTitle}>Assets</Text>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Assets</Text>
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/assets')}>
+            <Text style={styles.seeAll}>See all</Text>
+          </Pressable>
+        </View>
 
         <View style={styles.assets}>
           {assets.map((asset, index) => {
@@ -266,6 +271,15 @@ function ActionButton({
 }
 
 const styles = StyleSheet.create({
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  seeAll: {
+    ...typography.bodySmall,
+    color: colors.gradient[1],
+  },
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import { DEFAULT_CURRENCY, type CurrencyCode } from './currency';
-import { PriceUnavailableError } from './prices';
+import { marketIdFor, PriceUnavailableError } from './prices';
 
 /**
  * Market list for the design's "top gainers" screen.
@@ -117,4 +117,17 @@ export function searchMarkets(coins: MarketCoin[], query: string): MarketCoin[] 
     (coin) =>
       coin.symbol.toLowerCase().includes(needle) || coin.name.toLowerCase().includes(needle),
   );
+}
+
+/**
+ * The 24-hour move for one of the wallet's own assets, from a market list.
+ *
+ * Matched by the asset's market id, not by ticker: tickers collide across
+ * coins, and a move borrowed from a different "USDT" would be a fabrication.
+ * Null when the asset does not trade or the list did not report it.
+ */
+export function changeFor(symbol: string, coins: MarketCoin[]): number | null {
+  const id = marketIdFor(symbol);
+  if (id === null) return null;
+  return coins.find((coin) => coin.id === id)?.changePercent24h ?? null;
 }

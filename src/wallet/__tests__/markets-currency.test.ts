@@ -1,5 +1,5 @@
 import { CURRENCIES, findCurrency, isCurrencyCode, searchCurrencies } from '../currency';
-import { fetchMarkets, searchMarkets, topGainers, type MarketCoin } from '../markets';
+import { changeFor, fetchMarkets, searchMarkets, topGainers, type MarketCoin } from '../markets';
 
 const originalFetch = global.fetch;
 
@@ -149,5 +149,32 @@ describe('searchMarkets', () => {
 
   it('returns everything for a blank query', () => {
     expect(searchMarkets(coins, '  ')).toHaveLength(2);
+  });
+});
+
+describe('changeFor', () => {
+  const coin = (id: string, symbol: string, change: number | null) => ({
+    id,
+    symbol,
+    name: symbol,
+    price: 1,
+    changePercent24h: change,
+    marketCapRank: 1,
+  });
+
+  it('finds an asset by its market id', () => {
+    expect(changeFor('BTC', [coin('bitcoin', 'BTC', 2.5)])).toBe(2.5);
+  });
+
+  it('does not borrow a move from another coin with the same ticker', () => {
+    expect(changeFor('USDT', [coin('some-bridged-usdt', 'USDT', 40)])).toBeNull();
+  });
+
+  it('has nothing for a coin that does not trade', () => {
+    expect(changeFor('SepoliaETH', [coin('ethereum', 'ETH', 1)])).toBeNull();
+  });
+
+  it('keeps an unreported move unreported, rather than 0%', () => {
+    expect(changeFor('ETH', [coin('ethereum', 'ETH', null)])).toBeNull();
   });
 });
