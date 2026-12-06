@@ -1,7 +1,7 @@
 import * as btc from '@scure/btc-signer';
 import { HDNodeWallet, getBytes } from 'ethers';
 
-import { BITCOIN_API_URL, BitcoinUnavailableError, requireAddress } from './bitcoin';
+import { BITCOIN_API_URL, BitcoinUnavailableError } from './bitcoin';
 import { paths } from './derivation';
 
 /**
@@ -102,7 +102,11 @@ export function isBitcoinAddress(address: string): boolean {
 
 /** Reads the unspent outputs of `address`. */
 export async function fetchUtxos(address: string): Promise<Utxo[]> {
-  const body = await request(`/address/${requireAddress(address)}/utxo`);
+  // Any mainnet form, since a swept key can hold coins on 1… and 3… addresses
+  // too. Decoding with its checksum is also what keeps the string safe to put
+  // in a URL path: only base58 or bech32 characters get through.
+  if (!isBitcoinAddress(address)) throw new BitcoinUnavailableError('Not a Bitcoin mainnet address.');
+  const body = await request(`/address/${address.trim()}/utxo`);
   const items = Array.isArray(body) ? body : [];
 
   return items

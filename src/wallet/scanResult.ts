@@ -26,3 +26,20 @@ export function takeScannedPayment(): PaymentRequest | null {
 export function clearScannedPayment(): void {
   pending = null;
 }
+
+/**
+ * A scanned private key, for the bitcoin import screen. Kept apart from payment
+ * requests so a key can never land in a send form's address field, and read
+ * once: whoever takes it is the only holder.
+ */
+let pendingKey: string | null = null;
+
+export function setScannedKey(key: string): void {
+  pendingKey = key;
+}
+
+export function takeScannedKey(): string | null {
+  const value = pendingKey;
+  pendingKey = null;
+  return value;
+}

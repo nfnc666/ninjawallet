@@ -59,10 +59,11 @@ type Tab = 'activity' | 'about';
  * Ether, ERC-20s and bitcoin run through the same screen. They differ only in
  * where the balance and the history are read from.
  *
- * Two things in the design are not here. The star and the cog in the header
- * would need a favourites list and per-coin settings this build does not have,
- * and an icon that does nothing is worse than no icon. The "Videos" tab needs
- * video content nobody has written; the screen has Activity and About.
+ * The cog is there for bitcoin, where it opens the bitcoin settings and the
+ * private-key import. Two things in the design are not here: the star would
+ * need a favourites list this build does not have, and an icon that does
+ * nothing is worse than no icon; the "Videos" tab needs videos nobody has
+ * made. The screen has Activity and About.
  */
 export default function CoinDetail() {
   const { symbol } = useLocalSearchParams<{ symbol: string }>();
@@ -139,7 +140,21 @@ export default function CoinDetail() {
 
   return (
     <ScreenBackground glow>
-      <ScreenHeader title={`${asset?.name ?? symbol} (${symbol})`} />
+      <ScreenHeader
+        title={`${asset?.name ?? symbol} (${symbol})`}
+        right={
+          isBitcoin ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Bitcoin settings"
+              hitSlop={12}
+              onPress={() => router.push('/bitcoin/settings')}
+            >
+              <Ionicons name="settings-outline" size={22} color={colors.text} />
+            </Pressable>
+          ) : undefined
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

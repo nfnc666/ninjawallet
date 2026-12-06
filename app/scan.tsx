@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { parsePaymentCode, UnreadablePaymentCodeError } from '@/wallet/paymentUri';
-import { setScannedPayment } from '@/wallet/scanResult';
+import { setScannedKey, setScannedPayment } from '@/wallet/scanResult';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
@@ -27,6 +27,15 @@ export default function Scan() {
 
   const onScanned = ({ data }: { data: string }) => {
     if (handled.current) return;
+
+    // Scanning a paper wallet's private key. Handed over as scanned; the
+    // import screen decodes it and says what is wrong with it, if anything.
+    if (chain === 'key') {
+      handled.current = true;
+      setScannedKey(data.trim());
+      router.back();
+      return;
+    }
 
     try {
       const request = parsePaymentCode(data);

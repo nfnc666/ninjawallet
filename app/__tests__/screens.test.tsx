@@ -114,6 +114,15 @@ jest.mock('@/wallet/usePriceSeries', () => ({ usePriceSeries: () => mockChart })
 
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 
+const mockClipboard = { value: '', setStringAsync: jest.fn(), getStringAsync: jest.fn() };
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: (text: string) => {
+    mockClipboard.value = text;
+    return mockClipboard.setStringAsync(text);
+  },
+  getStringAsync: () => Promise.resolve(mockClipboard.value),
+}));
+
 // The real icon set loads its font asynchronously, which fires a setState
 // outside act() and buries the output in warnings. The glyphs are not what
 // these tests are checking.
@@ -617,5 +626,55 @@ describe('intro', () => {
         ?.props.onPress();
     });
     expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
+  });
+});
+
+describe('bitcoin import', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const Settings = () => require('../bitcoin/settings').default();
+  const Import = () => require('../bitcoin/import').default();
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('opens from the bitcoin coin screen', () => {
+    mockParams.symbol = 'BTC';
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Coin = () => require('../coin/[symbol]').default();
+    const tree = render(Coin as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Bitcoin settings' }).props.onPress();
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith('/bitcoin/settings');
+  });
+
+  it('says what each address option is, without switches that do nothing', () => {
+    const tree = render(Settings as React.ComponentType);
+    const text = textOf(tree.root);
+    expect(text).toContain('Add Bitcoin from private keys');
+    expect(text).toMatch(/Taproot address/);
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'switch')).toHaveLength(0);
+  });
+
+  it('does not let Import be pressed with no key', () => {
+    const tree = render(Import as React.ComponentType);
+    const button = tree.root
+      .findAll((node) => node.props.accessibilityRole === 'button' && node.props.onPress)
+      .find((node) => textOf(node) === 'Import');
+    expect(button?.props.disabled).toBe(true);
+  });
+
+  it('never shows a pasted key, and clears it from the clipboard', async () => {
+    const key = 'KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn';
+    mockClipboard.value = key;
+    const tree = render(Import as React.ComponentType);
+
+    await act(async () => {
+      await tree.root.findByProps({ accessibilityLabel: 'Paste private key' }).props.onPress();
+    });
+
+    const text = textOf(tree.root);
+    expect(text).not.toContain(key);
+    expect(text).toContain(key.slice(-4));
+    // Other apps can read the clipboard; a key must not be left in it.
+    expect(mockClipboard.value).toBe('');
   });
 });
