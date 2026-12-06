@@ -2,7 +2,7 @@ import { DEFAULT_CURRENCY, findCurrency, type CurrencyCode } from './currency';
 import type { NetworkConfig } from './networks';
 
 /**
- * Spot prices in USD.
+ * Spot prices in the display currency.
  *
  * Defaults to CoinGecko's keyless public endpoint so the app works with no
  * setup. Set EXPO_PUBLIC_PRICE_API_URL and EXPO_PUBLIC_PRICE_API_KEY to point
@@ -51,7 +51,7 @@ export class PriceUnavailableError extends Error {
 }
 
 /**
- * Fetches USD spot prices for the given symbols.
+ * Fetches spot prices for the given symbols, in `currency`.
  *
  * Unknown or untradeable symbols are simply absent from the result rather than
  * defaulted to zero — a missing price and a price of zero mean very different
@@ -93,7 +93,7 @@ export async function fetchPrices(
 }
 
 /**
- * Multiplies a wei amount by a USD price without going through a float for the
+ * Multiplies a smallest-unit amount by a price without going through a float for the
  * token amount, so large balances do not lose precision before scaling.
  */
 export function fiatValue(amount: bigint, decimals: number, usdPrice: number): number {

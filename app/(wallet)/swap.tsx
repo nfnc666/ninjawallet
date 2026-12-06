@@ -29,6 +29,7 @@ import {
   type SwapQuote,
 } from '@/wallet/swap';
 import { networkSupportsSwap, tokensForNetwork, type Token } from '@/wallet/tokens';
+import { Pop } from '@/motion';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -40,6 +41,13 @@ type Stage = 'compose' | 'quoted' | 'approving' | 'swapping' | 'done';
  * allowance step, and the minimum output the trade actually guarantees.
  */
 export default function Swap() {
+  const { network } = useWallet();
+  // Keyed by network: the tab stays mounted across a network switch, and the
+  // selected tokens and any quote belong to the chain they were chosen on.
+  return <SwapForm key={network.id} />;
+}
+
+function SwapForm() {
   const { network, addresses, withPhrase } = useWallet();
   const tokens = tokensForNetwork(network.id);
 
@@ -102,12 +110,15 @@ export default function Swap() {
         }),
       );
       await tx.wait();
-      // The allowance has moved, so the quote's view of it is stale. Re-quote
-      // rather than swapping on a stale route.
+      // The allowance has moved, so the quote's view of it is stale. Drop it
+      // before re-quoting: if the re-quote fails, the old quote would still be
+      // on screen asking for an approval that has already been paid for.
+      setQuote(null);
+      setStage('compose');
       await handleQuote();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Approval failed.');
-      setStage('quoted');
+      setStage('compose');
     } finally {
       setBusy(false);
     }
@@ -142,7 +153,9 @@ export default function Swap() {
       <ScreenBackground>
         <ScreenHeader title="Swap sent" showBack={false} />
         <View style={styles.done}>
-          <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
+          <Pop>
+            <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
+          </Pop>
           <Text style={styles.doneTitle}>Swap broadcast</Text>
           <Text style={styles.doneBody}>
             The route is locked to at least {minOut} {quote?.buyToken.symbol}. If the price moves
@@ -316,8 +329,15 @@ export default function Swap() {
         tokens={tokens}
         onClose={() => setPicking(null)}
         onSelect={(token) => {
-          if (picking === 'sell') setSellToken(token);
-          else setBuyToken(token);
+          // Picking the token already on the other side flips the pair rather
+          // than leaving a swap from a token into itself.
+          if (picking === 'sell') {
+            if (token.symbol === buyToken?.symbol) setBuyToken(sellToken);
+            setSellToken(token);
+          } else {
+            if (token.symbol === sellToken?.symbol) setSellToken(buyToken);
+            setBuyToken(token);
+          }
           setPicking(null);
           invalidate();
         }}

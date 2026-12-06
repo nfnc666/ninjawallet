@@ -1,0 +1,190 @@
+/**
+ * The keystore: where the recovery phrase is encrypted and kept. Runs the real
+ * scrypt and AES against an in-memory stand-in for the device keychain.
+ */
+const mockStore = {
+  items: new Map<string, string>(),
+  /** Options each key was last written with. */
+  options: new Map<string, { requireAuthentication?: boolean } | undefined>(),
+  /** When true, a write that asks for biometrics is refused. */
+  refuseBiometrics: false,
+  reads: [] as string[],
+  deletes: [] as string[],
+};
+
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'whenUnlockedThisDeviceOnly',
+  getItemAsync: jest.fn(async (key: string) => {
+    mockStore.reads.push(key);
+    return mockStore.items.get(key) ?? null;
+  }),
+  setItemAsync: jest.fn(
+    async (key: string, value: string, options?: { requireAuthentication?: boolean }) => {
+      if (options?.requireAuthentication === true && mockStore.refuseBiometrics) {
+        throw new Error('Biometrics are not available');
+      }
+      mockStore.items.set(key, value);
+      mockStore.options.set(key, options);
+    },
+  ),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockStore.deletes.push(key);
+    mockStore.items.delete(key);
+  }),
+}));
+
+/* eslint-disable import/first */
+import {
+  deleteWallet,
+  hasWallet,
+  NoWalletError,
+  readWalletMeta,
+  saveWallet,
+  unlockWallet,
+  WrongPasscodeError,
+} from '../keystore';
+/* eslint-enable import/first */
+
+const PHRASE =
+  'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+const PASSCODE = 'correct horse';
+const KEYSTORE = 'ninjawallet.keystore.v1';
+const META = 'ninjawallet.meta.v1';
+
+beforeEach(() => {
+  mockStore.items.clear();
+  mockStore.options.clear();
+  mockStore.refuseBiometrics = false;
+  mockStore.reads = [];
+  mockStore.deletes = [];
+});
+
+// scrypt at the production work factor is slow under Jest.
+jest.setTimeout(60_000);
+
+describe('saving and unlocking', () => {
+  it('gives back the same phrase and addresses it was given', async () => {
+    const saved = await saveWallet(PHRASE, PASSCODE);
+    const unlocked = await unlockWallet(PASSCODE);
+
+    expect(unlocked.phrase).toBe(PHRASE);
+    expect(unlocked.addresses).toEqual(saved.addresses);
+    // The BIP-44 vector for this phrase: a wrong address here means funds
+    // sent to the wallet could not be recovered in any other wallet.
+    expect(saved.addresses.evm).toBe('0x9858EfFD232B4033E47d90003D41EC34EcaEda94');
+  });
+
+  it('never writes the phrase or the passcode in the clear', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    const stored = [...mockStore.items.values()].join('\n');
+    expect(stored).not.toContain('abandon');
+    expect(stored).not.toContain(PASSCODE);
+  });
+
+  it('refuses a wrong passcode, and says that is what it was', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await expect(unlockWallet('not the passcode')).rejects.toBeInstanceOf(WrongPasscodeError);
+  });
+
+  it('refuses to store a phrase with a bad checksum', async () => {
+    const broken = PHRASE.replace(/about$/, 'abandon');
+    await expect(saveWallet(broken, PASSCODE)).rejects.toThrow(/invalid recovery phrase/i);
+    expect(mockStore.items.size).toBe(0);
+  });
+
+  it('refuses a passcode shorter than the minimum', async () => {
+    await expect(saveWallet(PHRASE, '12345')).rejects.toThrow(/at least 6/);
+    expect(mockStore.items.size).toBe(0);
+  });
+
+  it('normalises the phrase before storing it', async () => {
+    await saveWallet(`  ${PHRASE.toUpperCase().replace(/ /g, '   ')} `, PASSCODE);
+    expect((await unlockWallet(PASSCODE)).phrase).toBe(PHRASE);
+  });
+
+  it('explains a key that has gone missing rather than calling it a typo', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    // What iOS does to a biometric-bound key when enrolment changes.
+    mockStore.items.delete(KEYSTORE);
+    await expect(unlockWallet(PASSCODE)).rejects.toBeInstanceOf(NoWalletError);
+  });
+
+  it('refuses a stored blob that is not a keystore', async () => {
+    mockStore.items.set(KEYSTORE, 'not json');
+    await expect(unlockWallet(PASSCODE)).rejects.toThrow(/corrupt/i);
+  });
+});
+
+describe('the biometric gate', () => {
+  it('stores the key behind biometrics when asked and able', async () => {
+    const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect(saved.biometricGate).toBe(true);
+    expect(mockStore.options.get(KEYSTORE)?.requireAuthentication).toBe(true);
+    expect(await readWalletMeta()).toEqual({ biometricGate: true });
+  });
+
+  it('records the truth when the gate could not be set', async () => {
+    // The wallet is still created, but nothing may claim it is gated.
+    mockStore.refuseBiometrics = true;
+    const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+
+    expect(saved.biometricGate).toBe(false);
+    expect(mockStore.options.get(KEYSTORE)?.requireAuthentication).toBe(false);
+    expect(await readWalletMeta()).toEqual({ biometricGate: false });
+    expect((await unlockWallet(PASSCODE)).phrase).toBe(PHRASE);
+  });
+
+  it('does not gate a wallet that did not ask for it', async () => {
+    const saved = await saveWallet(PHRASE, PASSCODE);
+    expect(saved.biometricGate).toBe(false);
+  });
+
+  it('never puts the metadata itself behind biometrics', async () => {
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect(mockStore.options.get(META)?.requireAuthentication).toBeUndefined();
+  });
+
+  it('reads unparseable metadata as ungated, never as gated', async () => {
+    mockStore.items.set(META, '{{{');
+    expect(await readWalletMeta()).toEqual({ biometricGate: false });
+  });
+});
+
+describe('hasWallet', () => {
+  it('is false on an empty device', async () => {
+    expect(await hasWallet()).toBe(false);
+  });
+
+  it('answers from the metadata without touching the key', async () => {
+    // Reading a biometric-bound key makes the system ask for a face. Launch
+    // must be able to tell a wallet exists without triggering that.
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    mockStore.reads = [];
+
+    expect(await hasWallet()).toBe(true);
+    expect(mockStore.reads).not.toContain(KEYSTORE);
+  });
+
+  it('still finds a wallet saved before the metadata existed', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    mockStore.items.delete(META);
+    expect(await hasWallet()).toBe(true);
+  });
+});
+
+describe('deleteWallet', () => {
+  it('removes the key and the metadata', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await deleteWallet();
+    expect(mockStore.items.size).toBe(0);
+    expect(await hasWallet()).toBe(false);
+  });
+
+  it('deletes the key before the marker', async () => {
+    // If the second delete fails, what remains must be a marker with no key,
+    // never a key the app no longer knows it has.
+    await saveWallet(PHRASE, PASSCODE);
+    await deleteWallet();
+    expect(mockStore.deletes).toEqual([KEYSTORE, META]);
+  });
+});

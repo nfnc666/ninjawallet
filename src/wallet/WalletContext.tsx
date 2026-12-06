@@ -14,6 +14,7 @@ import type { DerivedAddresses } from './derivation';
 import {
   deleteWallet as deleteStoredWallet,
   hasWallet,
+  readWalletMeta,
   saveWallet,
   unlockWallet,
   type SaveOptions,
@@ -37,11 +38,23 @@ interface WalletState {
   currency: CurrencyCode;
   /** Why `status` is 'error'. Null in every other state. */
   storageError: string | null;
+  /**
+   * Whether the stored key really sits behind a biometric check. Null when
+   * that was never recorded, which is not the same as "off".
+   */
+  biometricGate: boolean | null;
 }
 
 interface WalletActions {
-  /** Encrypts and stores a phrase, then leaves the session unlocked. */
-  createWallet: (phrase: string, passcode: string, options?: SaveOptions) => Promise<void>;
+  /**
+   * Encrypts and stores a phrase, then leaves the session unlocked. Resolves
+   * with whether the biometric gate that was asked for is actually in place.
+   */
+  createWallet: (
+    phrase: string,
+    passcode: string,
+    options?: SaveOptions,
+  ) => Promise<{ biometricGate: boolean }>;
   unlock: (passcode: string) => Promise<void>;
   lock: () => void;
   /** Wipes the wallet from the device. */
@@ -68,6 +81,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [networkId, setNetworkId] = useState<NetworkId>(DEFAULT_NETWORK_ID);
   const [currency, setCurrencyState] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [biometricGate, setBiometricGate] = useState<boolean | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
 
   // The phrase lives in a ref, not state: it must never be a render input, so
@@ -80,12 +94,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const [exists, savedNetwork, savedCurrency] = await Promise.all([
+        const [exists, meta, savedNetwork, savedCurrency] = await Promise.all([
           hasWallet(),
+          readWalletMeta(),
           SecureStore.getItemAsync(NETWORK_PREF_KEY),
           SecureStore.getItemAsync(CURRENCY_PREF_KEY),
         ]);
         if (cancelled) return;
+
+        setBiometricGate(meta?.biometricGate ?? null);
 
         if (savedNetwork !== null && savedNetwork in NETWORKS) {
           setNetworkId(savedNetwork as NetworkId);
@@ -135,10 +152,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const createWallet = useCallback(
     async (phrase: string, passcode: string, options?: SaveOptions) => {
-      const derived = await saveWallet(phrase, passcode, options);
+      const saved = await saveWallet(phrase, passcode, options);
       phraseRef.current = phrase;
-      setAddresses(derived);
+      setAddresses(saved.addresses);
+      setBiometricGate(saved.biometricGate);
       setStatus('unlocked');
+      return { biometricGate: saved.biometricGate };
     },
     [],
   );
@@ -154,6 +173,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await deleteStoredWallet();
     phraseRef.current = null;
     setAddresses(null);
+    setBiometricGate(null);
+    // Back to the testnet default. A wallet created after an erase must not
+    // inherit mainnet from the one before it: the app ships on a testnet on
+    // purpose, and that has to hold for every new wallet, not only the first.
+    setNetworkId(DEFAULT_NETWORK_ID);
+    await SecureStore.deleteItemAsync(NETWORK_PREF_KEY);
     setStatus('no-wallet');
   }, []);
 
@@ -186,6 +211,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       network: NETWORKS[networkId],
       currency,
       storageError,
+      biometricGate,
       createWallet,
       unlock,
       lock,
@@ -201,6 +227,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       networkId,
       currency,
       storageError,
+      biometricGate,
       createWallet,
       unlock,
       lock,

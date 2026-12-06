@@ -33,7 +33,7 @@ export default function Scan() {
 
       if (chain !== undefined && request.chain !== chain) {
         setError(
-          `That is a ${request.chain === 'evm' ? 'an Ethereum' : 'a Bitcoin'} address, but this ` +
+          `That is ${request.chain === 'evm' ? 'an Ethereum' : 'a Bitcoin'} address, but this ` +
             'transfer needs the other kind.',
         );
         return;

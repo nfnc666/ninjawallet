@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { router } from 'expo-router';
 
@@ -48,22 +48,25 @@ export default function SetPasscode() {
     setBusy(true);
     setError(null);
     try {
-      await createWallet(phrase, passcode, { requireAuthentication: useBiometrics });
+      const saved = await createWallet(phrase, passcode, {
+        requireAuthentication: useBiometrics,
+      });
       clearDraftPhrase();
+
+      if (useBiometrics && !saved.biometricGate) {
+        // Say so now. A wallet that silently lacks the gate its owner switched
+        // on is worse than one that never offered it.
+        Alert.alert(
+          'Face ID / fingerprint is not active',
+          'This device or app build would not store the key behind a biometric check, so the ' +
+            'wallet is protected by your passcode only. The Security screen shows the same.',
+          [{ text: 'OK', onPress: () => router.replace('/(wallet)') }],
+          { cancelable: false },
+        );
+        return;
+      }
       router.replace('/(wallet)');
     } catch (caught) {
-      // Storing with `requireAuthentication` fails on devices whose enrolment
-      // changed since we checked; retry once without it rather than dead-end.
-      if (useBiometrics) {
-        try {
-          await createWallet(phrase, passcode, { requireAuthentication: false });
-          clearDraftPhrase();
-          router.replace('/(wallet)');
-          return;
-        } catch {
-          // fall through to the error below
-        }
-      }
       setError(caught instanceof Error ? caught.message : 'Could not save the wallet.');
       setBusy(false);
     }

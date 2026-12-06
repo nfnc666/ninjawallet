@@ -1,13 +1,37 @@
 // Must come first: ethers reaches for crypto.getRandomValues at import time.
 import '@/wallet/polyfills';
 
-import React from 'react';
-import { Stack } from 'expo-router';
+import React, { useEffect } from 'react';
+import { Stack, router, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { WalletProvider } from '@/wallet/WalletContext';
+import { PrivacyShield } from '@/components';
+import { guardTarget } from '@/wallet/lockGuard';
+import { useWallet, WalletProvider } from '@/wallet/WalletContext';
 import { colors } from '@/theme';
+
+/**
+ * Moves the app to where the wallet's state says it has to be.
+ *
+ * The tab shell guards itself, but only while it is the focused route; a
+ * screen pushed above it would otherwise survive an auto-lock with everything
+ * it was showing. Everything above the gate is dismissed first, so nothing
+ * that was open is left underneath the unlock screen to swipe back to.
+ */
+function LockGuard() {
+  const { status } = useWallet();
+  const segments = useSegments();
+  const target = guardTarget(status, segments);
+
+  useEffect(() => {
+    if (target === null) return;
+    if (router.canDismiss()) router.dismissAll();
+    router.replace(target);
+  }, [target]);
+
+  return null;
+}
 
 export default function RootLayout() {
   return (
@@ -21,14 +45,19 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         >
-          <Stack.Screen name="index" options={{ animation: 'none' }} />
-          <Stack.Screen name="(onboarding)" options={{ animation: 'none' }} />
-          <Stack.Screen name="(wallet)" options={{ animation: 'none' }} />
+          {/* The gate and the two shells cross-fade: moving between "locked"
+              and "unlocked" is a change of state, not a step deeper in. */}
+          <Stack.Screen name="index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(onboarding)/welcome" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(onboarding)/unlock" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(wallet)" options={{ animation: 'fade' }} />
           <Stack.Screen name="send/[symbol]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="receive/[symbol]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="buy" options={{ presentation: 'modal' }} />
           <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
         </Stack>
+        <LockGuard />
+        <PrivacyShield />
       </WalletProvider>
     </SafeAreaProvider>
   );

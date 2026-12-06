@@ -11,6 +11,23 @@ import { deriveAddresses, mnemonicEntropy, paths, type DerivedAddresses } from '
 import { normalizeMnemonic } from './mnemonic';
 
 const KEYSTORE_KEY = 'ninjawallet.keystore.v1';
+/**
+ * Facts about the stored wallet that are not secret and must be readable
+ * without unlocking anything. Kept apart from the keystore because a keystore
+ * saved behind biometrics cannot even be checked for existence without the
+ * system asking for a face — which used to happen at launch, before any
+ * screen, and a cancelled prompt read as "secure storage is unavailable".
+ */
+const META_KEY = 'ninjawallet.meta.v1';
+
+export interface WalletMeta {
+  /**
+   * Whether the keystore was actually written behind a biometric check. This
+   * records what happened, not what was asked for: the request can fail, and
+   * the security screen must not claim a gate that is not there.
+   */
+  biometricGate: boolean;
+}
 
 /**
  * scrypt work factor for the PIN-derived key.
@@ -42,14 +59,40 @@ export class WrongPasscodeError extends Error {
 
 export class NoWalletError extends Error {
   constructor() {
-    super('No wallet has been created on this device yet.');
+    super(
+      'The encrypted key is not on this device. If Face ID or fingerprint enrolment changed, ' +
+        'the system discards keys that were locked to it. Erase the wallet and restore it ' +
+        'from your recovery phrase.',
+    );
     this.name = 'NoWalletError';
+  }
+}
+
+/** Reads the wallet's metadata. Null when none was written. */
+export async function readWalletMeta(): Promise<WalletMeta | null> {
+  const raw = await SecureStore.getItemAsync(META_KEY);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw) as { biometricGate?: unknown } | null;
+    return { biometricGate: parsed?.biometricGate === true };
+  } catch {
+    // Unreadable metadata still means a wallet was saved; assume no gate, the
+    // claim that cannot overstate the protection.
+    return { biometricGate: false };
   }
 }
 
 /** True when this device holds an encrypted wallet. */
 export async function hasWallet(): Promise<boolean> {
+  if ((await readWalletMeta()) !== null) return true;
+  // A wallet saved before the metadata existed: fall back to the keystore.
   return (await SecureStore.getItemAsync(KEYSTORE_KEY)) !== null;
+}
+
+export interface SavedWallet {
+  addresses: DerivedAddresses;
+  /** Whether the biometric gate is really in place — see {@link WalletMeta}. */
+  biometricGate: boolean;
 }
 
 export interface SaveOptions {
@@ -70,7 +113,7 @@ export async function saveWallet(
   phrase: string,
   passcode: string,
   options: SaveOptions = {},
-): Promise<DerivedAddresses> {
+): Promise<SavedWallet> {
   const normalized = normalizeMnemonic(phrase);
   assertPasscode(passcode);
 
@@ -94,12 +137,33 @@ export async function saveWallet(
     { scrypt: { N: SCRYPT_N }, progressCallback: options.onProgress },
   );
 
-  await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
+  // The biometric gate is best-effort: enrolment can change between the check
+  // and the write, and some builds cannot use it at all. Falling back keeps
+  // the wallet creatable; recording the outcome keeps the app honest about it.
+  let biometricGate = options.requireAuthentication ?? false;
+  if (biometricGate) {
+    try {
+      await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
+        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+        requireAuthentication: true,
+      });
+    } catch {
+      biometricGate = false;
+    }
+  }
+  if (!biometricGate) {
+    await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      requireAuthentication: false,
+    });
+  }
+
+  const meta: WalletMeta = { biometricGate };
+  await SecureStore.setItemAsync(META_KEY, JSON.stringify(meta), {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    requireAuthentication: options.requireAuthentication ?? false,
   });
 
-  return deriveAddresses(normalized);
+  return { addresses: deriveAddresses(normalized), biometricGate };
 }
 
 /**
@@ -142,7 +206,10 @@ export async function unlockWallet(
  * the caller is responsible for warning the user first.
  */
 export async function deleteWallet(): Promise<void> {
+  // The key first: if the second delete fails, what is left is a marker with
+  // no key behind it, never a key with no marker.
   await SecureStore.deleteItemAsync(KEYSTORE_KEY);
+  await SecureStore.deleteItemAsync(META_KEY);
 }
 
 function assertPasscode(passcode: string): void {

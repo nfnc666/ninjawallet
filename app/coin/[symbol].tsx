@@ -21,6 +21,7 @@ import {
   ScreenBackground,
   ScreenHeader,
 } from '@/components';
+import { Rise, Skeleton, staggerDelay } from '@/motion';
 import { assetsForNetwork } from '@/wallet/assets';
 import { formatAmount, unitOf } from '@/wallet/chain';
 import { bitcoinExplorer } from '@/wallet/bitcoin';
@@ -39,10 +40,8 @@ import { colors, radius, spacing, typography } from '@/theme';
  * figma 140:1495 ("coin view") — hero mark, balance, chart, send/receive,
  * activity.
  *
- * Ether and bitcoin run through the same screen. They differ in where the
- * balance is read and in what the wallet can do with it: bitcoin is read from a
- * public explorer and cannot be spent from here, which the screen says outright
- * rather than leaving a dead Send button to explain itself.
+ * Ether, ERC-20s and bitcoin run through the same screen. They differ only in
+ * where the balance and the history are read from.
  */
 export default function CoinDetail() {
   const { symbol } = useLocalSearchParams<{ symbol: string }>();
@@ -97,8 +96,8 @@ export default function CoinDetail() {
     tokens.refresh();
     history.refresh();
   };
-  const canSend = isNative || token !== undefined;
-  const readsChain = canSend || isBitcoin;
+  const canSend = isNative || token !== undefined || isBitcoin;
+  const readsChain = canSend;
   const pending = bitcoin.balance?.pending ?? 0n;
 
   return (
@@ -114,11 +113,18 @@ export default function CoinDetail() {
           ) : undefined
         }
       >
-        <View style={styles.hero}>
+        <Rise style={styles.hero}>
           <CoinIcon symbol={symbol} size={88} />
-          <Text style={styles.balance}>
-            {held !== null ? `${formatAmount(held, unit)} ${symbol}` : `— ${symbol}`}
-          </Text>
+          {held !== null ? (
+            <Text style={styles.balance}>
+              {formatAmount(held, unit)} {symbol}
+            </Text>
+          ) : loading && balanceError === null ? (
+            // A grey bar while it loads: not a zero, and not a guess.
+            <Skeleton width={200} height={36} />
+          ) : (
+            <Text style={styles.balance}>— {symbol}</Text>
+          )}
           {holdingFiat !== null ? (
             <Text style={styles.fiat}>{formatFiat(holdingFiat, currency)}</Text>
           ) : null}
@@ -135,11 +141,13 @@ export default function CoinDetail() {
           <Text style={styles.network}>{isBitcoin ? 'Bitcoin mainnet' : network.name}</Text>
 
           {price !== undefined ? (
-            <Text style={styles.spot}>1 {symbol} = {formatFiat(price, currency)}</Text>
+            <Text style={styles.spot}>
+              1 {symbol} = {formatFiat(price, currency)}
+            </Text>
           ) : null}
 
           {balanceError !== null ? <Text style={styles.error}>{balanceError}</Text> : null}
-        </View>
+        </Rise>
 
         {showFiat ? (
           <View style={styles.chartBlock}>
@@ -165,9 +173,7 @@ export default function CoinDetail() {
                   onPress={() => setRange(entry.id)}
                   style={[styles.rangePill, entry.id === range && styles.rangePillActive]}
                 >
-                  <Text
-                    style={[styles.rangeText, entry.id === range && styles.rangeTextActive]}
-                  >
+                  <Text style={[styles.rangeText, entry.id === range && styles.rangeTextActive]}>
                     {entry.id}
                   </Text>
                 </Pressable>
@@ -191,16 +197,12 @@ export default function CoinDetail() {
           />
         </View>
 
-        {!canSend ? (
+        {isBitcoin ? (
           <Card style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
             <Text style={styles.noticeText}>
-              {isBitcoin
-                ? 'This balance and history are read live from the bitcoin chain, for the one ' +
-                  'address shown under Receive. Sending needs coin selection and witness ' +
-                  'signing, which this build does not do, so Send is off.'
-                : `${symbol} is receive-only here. The address is derived from your phrase, but ` +
-                  `this build does not read the ${symbol} chain or build ${symbol} transactions.`}
+              Read live from the bitcoin chain, for the one address shown under Receive. This is
+              mainnet: real money, whatever network the Ethereum side is on.
             </Text>
           </Card>
         ) : token !== undefined ? (
@@ -240,17 +242,22 @@ export default function CoinDetail() {
           </Card>
         ) : (
           <View style={styles.historyList}>
-            {entries.map((entry) => (
-              <HistoryRow
-                key={entry.hash}
-                entry={entry}
-                unit={unit}
-                onPress={() =>
-                  Linking.openURL(
-                    isBitcoin ? bitcoinExplorer.tx(entry.hash) : network.explorerTxUrl(entry.hash),
-                  )
-                }
-              />
+            {entries.map((entry, index) => (
+              // Several transfers can share one transaction, so the hash alone
+              // is not a unique key.
+              <Rise key={`${entry.hash}-${index}`} delay={staggerDelay(index)}>
+                <HistoryRow
+                  entry={entry}
+                  unit={unit}
+                  onPress={() =>
+                    Linking.openURL(
+                      isBitcoin
+                        ? bitcoinExplorer.tx(entry.hash)
+                        : network.explorerTxUrl(entry.hash),
+                    )
+                  }
+                />
+              </Rise>
             ))}
           </View>
         )}
@@ -308,7 +315,11 @@ const styles = StyleSheet.create({
   },
   chartBlock: { gap: spacing.md },
   chartLoading: { height: 180, alignItems: 'center', justifyContent: 'center' },
-  ranges: { flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between' },
+  ranges: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+  },
   rangePill: {
     flex: 1,
     paddingVertical: spacing.sm,

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { PressableScale } from '@/motion';
 import { colors, layout, radius, typography } from '@/theme';
 
 export type ButtonVariant = 'primary' | 'light' | 'glass' | 'ghost';
@@ -57,16 +57,15 @@ export function Button({
   );
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         variant === 'light' && styles.light,
         variant === 'glass' && styles.glass,
         variant === 'ghost' && styles.ghost,
-        pressed && styles.pressed,
         isDisabled && styles.disabled,
         style,
       ]}
@@ -81,7 +80,7 @@ export function Button({
         />
       ) : null}
       {content}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -113,9 +112,6 @@ const styles = StyleSheet.create({
   label: {
     ...typography.body,
     textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.85,
   },
   disabled: {
     opacity: 0.45,

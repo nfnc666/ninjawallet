@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { CoinIcon } from './CoinIcon';
+import { PressableScale } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
 
 interface CoinRowProps {
@@ -34,12 +35,13 @@ export function CoinRow({
   const isPositive = (changePercent ?? 0) >= 0;
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${name}${balance ? `, ${balance}` : ''}`}
       disabled={onPress === undefined}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      pressedScale={0.98}
+      style={styles.row}
     >
       <CoinIcon symbol={symbol} />
 
@@ -59,7 +61,7 @@ export function CoinRow({
           {note ? <Text style={styles.note}>{note}</Text> : null}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 

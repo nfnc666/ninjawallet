@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Animated, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { toPolyline, type PriceSeries } from '@/wallet/chartData';
 import { formatFiat } from '@/wallet/prices';
 import type { CurrencyCode } from '@/wallet/currency';
+import { useDrawIn } from '@/motion';
 import { colors, spacing, typography } from '@/theme';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** figma: the line is a thin 2pt mark; the chart carries no other stroke. */
 const STROKE = 2;
@@ -30,6 +33,10 @@ interface PriceChartProps {
  *
  * Touch scrubs: dragging reads out the price at that moment rather than leaving
  * the reader to estimate it off an axis.
+ *
+ * The line draws itself in from the left when a series arrives, and the fill
+ * fades up behind it. That is the one flourish, and it reads in the direction
+ * time runs. It replays when the range changes, because that is a new series.
  */
 export function PriceChart({ series, currency, height = 180 }: PriceChartProps) {
   const [width, setWidth] = useState(0);
@@ -67,6 +74,19 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
     const first = geometry[0] as { x: number; y: number };
     return `${linePath} L${last.x.toFixed(2)} ${height} L${first.x.toFixed(2)} ${height} Z`;
   }, [linePath, geometry, height]);
+
+  // Total length of the polyline, which is what a dash has to span to hide it.
+  const lineLength = useMemo(() => {
+    let total = 0;
+    for (let index = 1; index < geometry.length; index += 1) {
+      const from = geometry[index - 1] as { x: number; y: number };
+      const to = geometry[index] as { x: number; y: number };
+      total += Math.hypot(to.x - from.x, to.y - from.y);
+    }
+    return total;
+  }, [geometry]);
+
+  const drawn = useDrawIn(series.points);
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
 
@@ -140,15 +160,22 @@ export function PriceChart({ series, currency, height = 180 }: PriceChartProps) 
               strokeWidth={1}
             />
 
-            {areaPath !== null ? <Path d={areaPath} fill="url(#priceFill)" /> : null}
+            {areaPath !== null ? (
+              <AnimatedPath d={areaPath} fill="url(#priceFill)" opacity={drawn} />
+            ) : null}
 
-            <Path
+            <AnimatedPath
               d={linePath}
               stroke={lineColor}
               strokeWidth={STROKE}
               fill="none"
               strokeLinejoin="round"
               strokeLinecap="round"
+              strokeDasharray={[lineLength, lineLength]}
+              strokeDashoffset={drawn.interpolate({
+                inputRange: [0, 1],
+                outputRange: [lineLength, 0],
+              })}
             />
 
             {scrubPoint !== null ? (

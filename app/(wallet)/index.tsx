@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 
 import { CoinIcon, CoinRow, ScreenBackground } from '@/components';
+import { PressableScale, Rise, Skeleton, staggerDelay } from '@/motion';
 import { assetsForNetwork } from '@/wallet/assets';
 import { formatAmount, formatCoin, shortenAddress } from '@/wallet/chain';
 import { fiatValue, formatFiat, networkHasFiatValue, portfolioTotal } from '@/wallet/prices';
@@ -52,8 +53,9 @@ export default function Portfolio() {
       amount: amountOf(asset),
       decimals: asset.unit.decimals,
     }))
-    .filter((holding): holding is { symbol: string; amount: bigint; decimals: number } =>
-      holding.amount !== null,
+    .filter(
+      (holding): holding is { symbol: string; amount: bigint; decimals: number } =>
+        holding.amount !== null,
     );
 
   // The card sums every holding that could be priced and names the rest, so a
@@ -92,52 +94,61 @@ export default function Portfolio() {
           </Pressable>
         </View>
 
-        <LinearGradient
-          colors={colors.gradientHero}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.balanceCard}
-        >
-          <Text style={styles.balanceLabel}>
-            {showFiat ? 'Total balance' : 'Test balance — not real money'}
-          </Text>
-
-          <Text style={styles.balanceValue} accessibilityRole="text">
-            {nativeFiat !== null
-              ? formatFiat(nativeFiat, currency)
-              : nativeAmount !== null
-                ? `${formatCoin(nativeAmount, network)} ${network.currencySymbol}`
-                : balance.error !== null
-                  ? '—'
-                  : 'Loading…'}
-          </Text>
-
-          {nativeFiat !== null && nativeAmount !== null ? (
-            <Text style={styles.balanceSub}>
-              {formatCoin(nativeAmount, network)} {network.currencySymbol}
+        <Rise>
+          <LinearGradient
+            colors={colors.gradientHero}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.balanceCard}
+          >
+            <Text style={styles.balanceLabel}>
+              {showFiat ? 'Total balance' : 'Test balance — not real money'}
             </Text>
-          ) : null}
 
-          {showFiat && nativeFiat === null && nativeAmount !== null ? (
-            <Text style={styles.balanceSub}>
-              {priceError ?? 'Price unavailable'} — showing coin amount only
-            </Text>
-          ) : null}
+            {nativeFiat !== null ? (
+              <Text style={styles.balanceValue} accessibilityRole="text">
+                {formatFiat(nativeFiat, currency)}
+              </Text>
+            ) : nativeAmount !== null ? (
+              <Text style={styles.balanceValue} accessibilityRole="text">
+                {formatCoin(nativeAmount, network)} {network.currencySymbol}
+              </Text>
+            ) : balance.error !== null ? (
+              <Text style={styles.balanceValue}>—</Text>
+            ) : (
+              // Still loading: a bar the shape of the figure, never a number.
+              <Skeleton width={190} height={40} style={styles.balanceSkeleton} />
+            )}
 
-          {/* A total that silently drops an asset is worse than one that says
+            {nativeFiat !== null && nativeAmount !== null ? (
+              <Text style={styles.balanceSub}>
+                {formatCoin(nativeAmount, network)} {network.currencySymbol}
+              </Text>
+            ) : null}
+
+            {showFiat && nativeFiat === null && nativeAmount !== null ? (
+              <Text style={styles.balanceSub}>
+                {priceError ?? 'Price unavailable'} — showing coin amount only
+              </Text>
+            ) : null}
+
+            {/* A total that silently drops an asset is worse than one that says
               which asset it dropped. */}
-          {nativeFiat !== null && unpriced.length > 0 ? (
-            <Text style={styles.balanceSub}>
-              Not counted: {unpriced.join(', ')} — no price available
-            </Text>
-          ) : null}
+            {nativeFiat !== null && unpriced.length > 0 ? (
+              <Text style={styles.balanceSub}>
+                Not counted: {unpriced.join(', ')} — no price available
+              </Text>
+            ) : null}
 
-          {addresses !== null ? (
-            <Text style={styles.address}>{shortenAddress(addresses.evm)}</Text>
-          ) : null}
+            {addresses !== null ? (
+              <Text style={styles.address}>{shortenAddress(addresses.evm)}</Text>
+            ) : null}
 
-          {balance.error !== null ? <Text style={styles.balanceError}>{balance.error}</Text> : null}
-        </LinearGradient>
+            {balance.error !== null ? (
+              <Text style={styles.balanceError}>{balance.error}</Text>
+            ) : null}
+          </LinearGradient>
+        </Rise>
 
         <View style={styles.actions}>
           <ActionButton
@@ -176,7 +187,7 @@ export default function Portfolio() {
         <Text style={styles.sectionTitle}>Assets</Text>
 
         <View style={styles.assets}>
-          {assets.map((asset) => {
+          {assets.map((asset, index) => {
             const held = amountOf(asset);
             const assetPrice = prices[asset.symbol];
             const rowFiat =
@@ -185,19 +196,20 @@ export default function Portfolio() {
                 : null;
 
             return (
-              <CoinRow
-                key={asset.symbol}
-                symbol={asset.symbol}
-                name={asset.name}
-                balance={
-                  held === null ? undefined : `${formatAmount(held, asset.unit)} ${asset.symbol}`
-                }
-                value={rowFiat !== null ? formatFiat(rowFiat, currency) : undefined}
-                // The note explains what the row cannot do; once a balance is
-                // real, only the missing half is still worth saying.
-                note={asset.support === 'full' && held !== null ? undefined : asset.note}
-                onPress={() => router.push(`/coin/${asset.symbol}`)}
-              />
+              <Rise key={asset.symbol} delay={staggerDelay(index, 120)}>
+                <CoinRow
+                  symbol={asset.symbol}
+                  name={asset.name}
+                  balance={
+                    held === null ? undefined : `${formatAmount(held, asset.unit)} ${asset.symbol}`
+                  }
+                  value={rowFiat !== null ? formatFiat(rowFiat, currency) : undefined}
+                  // The note explains what the row cannot do; once a balance is
+                  // real, only the missing half is still worth saying.
+                  note={asset.support === 'full' && held !== null ? undefined : asset.note}
+                  onPress={() => router.push(`/coin/${asset.symbol}`)}
+                />
+              </Rise>
             );
           })}
         </View>
@@ -230,15 +242,16 @@ function ActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+      pressedScale={0.94}
+      style={styles.action}
     >
       <Ionicons name={icon} size={20} color={colors.text} />
       <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -270,6 +283,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     opacity: 0.9,
   },
+  balanceSkeleton: { marginVertical: 2 },
   balanceValue: {
     ...typography.displayLarge,
     color: colors.text,

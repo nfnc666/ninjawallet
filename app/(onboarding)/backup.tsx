@@ -49,7 +49,7 @@ export default function BackupPhrase() {
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <Text style={styles.headline}>Write these 12 words down</Text>
         <Text style={styles.subhead}>
-          In order, on paper. This screen is the only time the phrase is shown.
+          In order, on paper. Afterwards it is only shown again on this device, behind your passcode.
         </Text>
 
         <View style={styles.grid}>

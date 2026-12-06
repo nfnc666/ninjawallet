@@ -88,6 +88,12 @@ jest.mock('@/wallet/useHistory', () => ({ useHistory: () => mockHistory }));
 
 jest.mock('@/wallet/useBitcoin', () => ({ useBitcoin: () => mockBitcoin }));
 
+// The send form asks the explorer for fee rates on mount; keep it off the network.
+jest.mock('@/wallet/bitcoinSend', () => ({
+  ...jest.requireActual('@/wallet/bitcoinSend'),
+  fetchFeeRates: jest.fn(() => new Promise(() => {})),
+}));
+
 jest.mock('@/wallet/usePrices', () => ({ usePrices: () => mockPrices }));
 
 jest.mock('@/wallet/useTokenBalances', () => ({
@@ -122,13 +128,26 @@ function textOf(root: ReactTestInstance): string {
     .join(' | ');
 }
 
+const mounted: TestRenderer.ReactTestRenderer[] = [];
+
 function render(Screen: React.ComponentType) {
   let tree!: TestRenderer.ReactTestRenderer;
   act(() => {
     tree = TestRenderer.create(<Screen />);
   });
+  mounted.push(tree);
   return tree;
 }
+
+// Entrance animations and loading pulses keep timers alive. Unmounting stops
+// them, so nothing fires into an environment Jest has already torn down.
+jest.useFakeTimers();
+afterEach(() => {
+  act(() => {
+    mounted.splice(0).forEach((tree) => tree.unmount());
+    jest.clearAllTimers();
+  });
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -165,10 +184,18 @@ describe('portfolio', () => {
     expect(text).toMatch(/not real money/i);
   });
 
-  it('shows the real Bitcoin balance and still says it cannot send it', () => {
+  it('shows the real Bitcoin balance', () => {
     const text = textOf(render(Portfolio as React.ComponentType).root);
     expect(text).toContain('0.25 BTC');
-    expect(text).toContain('Receive only');
+  });
+
+  it('shows a placeholder, not a number, while the balance is loading', () => {
+    mockBalance.value = null as never;
+    const tree = render(Portfolio as React.ComponentType);
+    const text = textOf(tree.root);
+    // A loading balance must not read as zero, or as anything else.
+    expect(text).not.toContain('0 SepoliaETH');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Loading' }).length).toBeGreaterThan(0);
   });
 
   it('shows no Bitcoin balance when the explorer could not be reached', () => {
@@ -242,10 +269,27 @@ describe('send', () => {
     expect(text).toContain('1.5 SepoliaETH available');
   });
 
-  it('refuses a Bitcoin send instead of showing a form that cannot work', () => {
+  it('offers a Bitcoin form that says it is real money', () => {
     mockParams.symbol = 'BTC';
     const text = textOf(render(Send as React.ComponentType).root);
-    expect(text).toMatch(/cannot build BTC transactions/i);
+    expect(text).toContain('Recipient address');
+    expect(text).toContain('0.25 BTC confirmed');
+    // The Ethereum side is on a testnet here; bitcoin is still mainnet.
+    expect(text).toMatch(/mainnet — real money/i);
+  });
+
+  it('lets the sender choose the bitcoin fee rate', () => {
+    mockParams.symbol = 'BTC';
+    const text = textOf(render(Send as React.ComponentType).root);
+    expect(text).toContain('Slow');
+    expect(text).toContain('Normal');
+    expect(text).toContain('Fast');
+  });
+
+  it('refuses an asset the wallet does not hold rather than showing a form', () => {
+    mockParams.symbol = 'DOGE';
+    const text = textOf(render(Send as React.ComponentType).root);
+    expect(text).toMatch(/not an asset this wallet holds/i);
     expect(text).not.toContain('Recipient address');
   });
 });
@@ -295,10 +339,10 @@ describe('coin detail', () => {
     expect(text).toContain('Bitcoin mainnet');
   });
 
-  it('says Bitcoin cannot be sent from here rather than leaving a dead button', () => {
+  it('says the Bitcoin balance is mainnet money even on a testnet', () => {
     mockParams.symbol = 'BTC';
     const text = textOf(render(Coin as React.ComponentType).root);
-    expect(text).toMatch(/sending needs coin selection/i);
+    expect(text).toMatch(/real money/i);
   });
 
   it('keeps unconfirmed bitcoin out of the balance and says so', () => {

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { formatWhen, type HistoryEntry } from '@/wallet/history';
 import { formatAmount, shortenAddress, type CoinUnit } from '@/wallet/chain';
+import { PressableScale } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
 
 interface HistoryRowProps {
@@ -24,12 +25,13 @@ export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
   const amountPrefix = entry.succeeded ? (outgoing ? '−' : '+') : '';
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${label} ${formatAmount(entry.value, unit)} ${unit.symbol}`}
       disabled={onPress === undefined}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      pressedScale={0.98}
+      style={styles.row}
     >
       <View style={[styles.icon, !entry.succeeded && styles.iconFailed]}>
         <Ionicons
@@ -69,7 +71,7 @@ export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
           <Text style={styles.when}>{formatWhen(entry.timestamp)}</Text>
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 

@@ -55,7 +55,7 @@ export function deriveBitcoinAddress(
 
 /**
  * Every address a phrase controls, for the account index we expose in the UI.
- * Bitcoin is derive-and-receive only for now — see `transfer.ts`.
+ * Bitcoin is spent from the same single address — see `bitcoinSend.ts`.
  */
 export interface DerivedAddresses {
   evm: string;

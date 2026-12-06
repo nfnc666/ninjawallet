@@ -18,6 +18,9 @@ export default function WalletLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Tabs slide a little as they change, so a switch reads as moving
+        // sideways between peers rather than as a cut.
+        animation: 'shift',
         sceneStyle: { backgroundColor: colors.background },
         tabBarStyle: {
           backgroundColor: colors.backgroundElevated,

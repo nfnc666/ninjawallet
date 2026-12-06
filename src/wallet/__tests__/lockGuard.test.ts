@@ -1,0 +1,45 @@
+import { guardTarget } from '../lockGuard';
+
+describe('guardTarget', () => {
+  it('leaves an unlocked wallet wherever it is', () => {
+    expect(guardTarget('unlocked', ['(wallet)'])).toBeNull();
+    expect(guardTarget('unlocked', ['security'])).toBeNull();
+    expect(guardTarget('unlocked', ['send', '[symbol]'])).toBeNull();
+  });
+
+  it('pulls a locked wallet off a screen pushed above the tabs', () => {
+    // The security screen can be showing the recovery phrase. An auto-lock
+    // that leaves it on screen has locked nothing.
+    expect(guardTarget('locked', ['security'])).toBe('/(onboarding)/unlock');
+    expect(guardTarget('locked', ['coin', '[symbol]'])).toBe('/(onboarding)/unlock');
+    expect(guardTarget('locked', ['send', '[symbol]'])).toBe('/(onboarding)/unlock');
+    expect(guardTarget('locked', ['scan'])).toBe('/(onboarding)/unlock');
+  });
+
+  it('pulls a locked wallet out of the tabs too', () => {
+    expect(guardTarget('locked', ['(wallet)'])).toBe('/(onboarding)/unlock');
+    expect(guardTarget('locked', ['(wallet)', 'settings'])).toBe('/(onboarding)/unlock');
+  });
+
+  it('does not redirect the unlock screen to itself', () => {
+    expect(guardTarget('locked', ['(onboarding)', 'unlock'])).toBeNull();
+  });
+
+  it('leaves the entry gate alone, which routes by itself', () => {
+    expect(guardTarget('locked', [])).toBeNull();
+    expect(guardTarget('no-wallet', [])).toBeNull();
+    expect(guardTarget('loading', [])).toBeNull();
+    expect(guardTarget('error', [])).toBeNull();
+  });
+
+  it('sends an erased wallet to onboarding from anywhere', () => {
+    expect(guardTarget('no-wallet', ['(wallet)'])).toBe('/(onboarding)/welcome');
+    expect(guardTarget('no-wallet', ['security'])).toBe('/(onboarding)/welcome');
+    expect(guardTarget('no-wallet', ['(onboarding)', 'create'])).toBeNull();
+  });
+
+  it('hands a storage failure back to the gate, which explains it', () => {
+    expect(guardTarget('error', ['(wallet)'])).toBe('/');
+    expect(guardTarget('loading', ['coin', '[symbol]'])).toBe('/');
+  });
+});

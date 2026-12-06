@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 311 tests, incl. BIP-39/44/84 vectors
+npm test           # 390 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -149,14 +149,16 @@ npm run lint
 | Restore from a phrase | Real — 12 or 24 words, checksum-validated |
 | Passcode encryption + keychain | Real — scrypt + AES via ethers keystore |
 | Biometric gate | Real — optional, falls back if unenrolled |
-| Auto-lock | Real — clears the key after 2 min backgrounded |
+| Auto-lock | Real — clears the key after 2 min backgrounded, and closes every open screen |
+| App-switcher cover | Real — the app is covered whenever it is not in the foreground |
+| Motion | Real — entrances, press feedback, loading placeholders, chart draw-in; honours Reduce Motion |
 | Ethereum balance | Real — live JSON-RPC read |
 | Ethereum send | Real — gas estimate, EIP-1559, signed and broadcast |
 | ERC-20 balances (USDC, USDT, DAI, WETH) | Real — on-chain `balanceOf`, mainnet only |
 | ERC-20 send | Real — gas quoted in ETH, balance and revert checked first |
 | Bitcoin address (BIP-84, `bc1…`) | Real — derived from the same seed |
 | Bitcoin balance and history | Real — Esplora, keyless, one address |
-| Bitcoin send | **Not implemented** — needs coin selection and witness signing |
+| Bitcoin send | Real — coin selection, chosen fee rate, P2WPKH signing by @scure/btc-signer, mainnet only |
 | Swap | Real — 0x aggregator, needs an API key, mainnet only |
 | Spot prices and portfolio total | Real — live feed, names what it could not price |
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |
@@ -233,6 +235,25 @@ Decisions worth knowing about before trusting this with anything:
   than the payload means, and a contract call (`…/transfer`) is rejected
   outright — reading one as a plain transfer would send ether to a token
   contract.
+- **Bitcoin is always mainnet.** The bitcoin address is derived on mainnet
+  whatever the Ethereum side is set to, so there is no testnet to rehearse a
+  bitcoin send on: the first one moves real money. Signing is done by
+  `@scure/btc-signer`, not by code in this repository, and the tests check its
+  signatures against a BIP-143 hash written independently from the BIP. Only
+  confirmed coins are spent, and the transaction is re-planned immediately
+  before signing — if the fee or the change moved, it goes back to review.
+- **A lock closes everything.** Screens pushed above the tabs — a coin, a send
+  form, the security screen with the phrase revealed — used to survive an
+  auto-lock. The root layout now dismisses them and shows the unlock screen.
+- **The app is covered outside the foreground.** The system's app-switcher
+  snapshot would otherwise show whatever was open, the recovery phrase
+  included.
+- **The biometric row reports what was stored.** Whether the key sits behind
+  Face ID is recorded when the wallet is saved, including when the attempt
+  failed. It is not inferred from the device having Face ID enrolled.
+- **A scanned `value` is wei.** EIP-681 denominates it in the smallest unit; it
+  is converted exactly, and a code that pins a different chain id than the
+  wallet is on is refused rather than paid on the wrong chain.
 - **Third-party APIs see your addresses.** The default price and history
   endpoints are public services; every lookup tells them which addresses you
   hold. `EXPO_PUBLIC_PRICE_API_URL`, `EXPO_PUBLIC_HISTORY_API_URL` and
@@ -256,6 +277,7 @@ app/                      expo-router routes
 src/
   theme/                  design tokens read out of the Figma file
   components/             Button, Card, CoinRow, CoinIcon, TextField, …
+  motion/                 Reduce-Motion-aware entrances, press feedback, placeholders
   wallet/                 mnemonic, derivation, keystore, chain, erc20, bitcoin, context
 ```
 

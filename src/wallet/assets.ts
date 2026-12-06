@@ -60,9 +60,8 @@ export function assetsForNetwork(network: NetworkConfig): WalletAsset[] {
     {
       symbol: 'BTC',
       name: 'Bitcoin',
-      support: 'watch-only',
+      support: 'full',
       unit: BITCOIN_UNIT,
-      note: 'Receive only',
     },
   ];
 }

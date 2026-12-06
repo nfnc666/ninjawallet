@@ -13,7 +13,7 @@ import type { HistoryEntry, TransferDirection } from './history';
  * a witness transaction, which this build does not do — see the note on
  * {@link fetchBitcoinBalance}.
  */
-const BITCOIN_API_URL =
+export const BITCOIN_API_URL =
   process.env.EXPO_PUBLIC_BITCOIN_API_URL ?? 'https://mempool.space/api';
 
 /** Satoshis per bitcoin — bitcoin's decimals, as the EVM code means them. */
@@ -55,7 +55,7 @@ export interface BitcoinBalance {
  */
 const BECH32_ADDRESS = /^(bc1|tb1)[023456789acdefghjklmnpqrstuvwxyz]{6,87}$/;
 
-function requireAddress(address: string): string {
+export function requireAddress(address: string): string {
   if (!BECH32_ADDRESS.test(address)) {
     throw new BitcoinUnavailableError('Not a bech32 bitcoin address.');
   }

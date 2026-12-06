@@ -5,7 +5,7 @@ import { DEFAULT_CURRENCY } from './currency';
 import { fetchPrices } from './prices';
 
 export interface PricesState {
-  /** USD spot prices by symbol. A symbol is absent when it has no price. */
+  /** Spot prices by symbol, in the display currency. A symbol is absent when it has no price. */
   prices: Record<string, number>;
   loading: boolean;
   /** Set when the price service could not be reached. Never swallowed. */
@@ -23,7 +23,7 @@ interface Loaded {
 const EMPTY: Record<string, number> = {};
 
 /**
- * Loads USD prices for `symbols`.
+ * Loads prices for `symbols` in `currency`.
  *
  * Prices are a display convenience, so a failure degrades to "no fiat shown"
  * rather than blocking the screen — but the error is surfaced, because a

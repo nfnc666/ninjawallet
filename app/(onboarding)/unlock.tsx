@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-n
 import { router } from 'expo-router';
 
 import { Button, NinjaWordmark, ScreenBackground, TextField } from '@/components';
+import { Pop, Rise, Shake } from '@/motion';
 import { WrongPasscodeError } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { spacing } from '@/theme';
@@ -16,6 +17,7 @@ export default function Unlock() {
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rejections, setRejections] = useState(0);
 
   const handleUnlock = async () => {
     setBusy(true);
@@ -24,6 +26,7 @@ export default function Unlock() {
       await unlock(passcode);
       router.replace('/(wallet)');
     } catch (caught) {
+      setRejections((count) => count + 1);
       setError(
         caught instanceof WrongPasscodeError
           ? 'Wrong passcode.'
@@ -59,35 +62,39 @@ export default function Unlock() {
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.brand}>
+        <Pop style={styles.brand}>
           <NinjaWordmark width={230} />
-        </View>
+        </Pop>
 
-        <TextField
-          label="Passcode"
-          icon="lock-closed-outline"
-          value={passcode}
-          onChangeText={(text) => {
-            setPasscode(text);
-            setError(null);
-          }}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoFocus
-          textContentType="password"
-          placeholder="Enter your passcode"
-          onSubmitEditing={handleUnlock}
-          returnKeyType="go"
-          error={error ?? undefined}
-        />
+        <Rise delay={120} style={styles.form}>
+          <Shake trigger={rejections}>
+            <TextField
+              label="Passcode"
+              icon="lock-closed-outline"
+              value={passcode}
+              onChangeText={(text) => {
+                setPasscode(text);
+                setError(null);
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              textContentType="password"
+              placeholder="Enter your passcode"
+              onSubmitEditing={handleUnlock}
+              returnKeyType="go"
+              error={error ?? undefined}
+            />
+          </Shake>
 
-        <Button
-          label="Unlock"
-          loading={busy}
-          disabled={passcode.length === 0}
-          onPress={handleUnlock}
-        />
+          <Button
+            label="Unlock"
+            loading={busy}
+            disabled={passcode.length === 0}
+            onPress={handleUnlock}
+          />
+        </Rise>
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
@@ -101,6 +108,9 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     justifyContent: 'center',
+    gap: spacing.xl,
+  },
+  form: {
     gap: spacing.xl,
   },
   brand: {

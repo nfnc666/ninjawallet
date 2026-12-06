@@ -1,10 +1,11 @@
 import React from 'react';
-import { Dimensions, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, CoinIcon, NinjaLogo } from '@/components';
+import { Pop, Rise, useLoop } from '@/motion';
 import { clearDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, layout, spacing, typography } from '@/theme';
 
@@ -33,24 +34,24 @@ export default function Welcome() {
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.hero}>
           <Orbit />
-          <View style={styles.logo}>
+          <Pop style={styles.logo}>
             <NinjaLogo size={128} />
-          </View>
+          </Pop>
         </View>
 
-        <View style={styles.copy}>
+        <Rise delay={150} style={styles.copy}>
           <Text style={styles.headline}>Easy and{'\n'}Secured to use</Text>
           <Text style={styles.subhead}>Your keys never leave this device</Text>
-        </View>
+        </Rise>
 
-        <View style={styles.actions}>
+        <Rise delay={280} style={styles.actions}>
           <Button label="Create a new wallet" variant="light" onPress={handleCreate} />
           <Button
             label="Already have a wallet?"
             variant="glass"
             onPress={() => router.push('/(onboarding)/restore')}
           />
-        </View>
+        </Rise>
       </SafeAreaView>
     </View>
   );
@@ -74,40 +75,55 @@ const ORBIT_COINS = [
   { symbol: 'ADA', size: 36, ring: 0, angle: 215 },
 ] as const;
 
-/** The three concentric rings with coin marks sitting on them. */
+/** One slow turn of the coins around the logo. */
+const ORBIT_MS = 90_000;
+
+/**
+ * The three concentric rings with coin marks sitting on them.
+ *
+ * The marks drift once around every minute and a half — slow enough to read as
+ * the screen being alive rather than as something happening. Each mark turns
+ * the other way at the same rate, so it travels the ring but stays upright.
+ * With Reduce Motion the loop never starts and they hold their places.
+ */
 function Orbit() {
+  const turn = useLoop(ORBIT_MS);
+  const clockwise = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const counter = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-360deg'] });
+
   return (
     <View style={styles.orbit} pointerEvents="none">
       {RING_RADII.map((radius) => (
         <View
           key={radius}
-          style={[
-            styles.ring,
-            { width: radius * 2, height: radius * 2, borderRadius: radius },
-          ]}
+          style={[styles.ring, { width: radius * 2, height: radius * 2, borderRadius: radius }]}
         />
       ))}
 
-      {ORBIT_COINS.map((coin) => {
-        const radius = RING_RADII[coin.ring] ?? RING_RADII[0] ?? 0;
-        const radians = ((coin.angle - 90) * Math.PI) / 180;
-        return (
-          <View
-            key={coin.symbol}
-            style={[
-              styles.coin,
-              {
-                transform: [
-                  { translateX: Math.cos(radians) * radius },
-                  { translateY: Math.sin(radians) * radius },
-                ],
-              },
-            ]}
-          >
-            <CoinIcon symbol={coin.symbol} size={coin.size} />
-          </View>
-        );
-      })}
+      <Animated.View style={[styles.orbit, { transform: [{ rotate: clockwise }] }]}>
+        {ORBIT_COINS.map((coin) => {
+          const radius = RING_RADII[coin.ring] ?? RING_RADII[0] ?? 0;
+          const radians = ((coin.angle - 90) * Math.PI) / 180;
+          return (
+            <View
+              key={coin.symbol}
+              style={[
+                styles.coin,
+                {
+                  transform: [
+                    { translateX: Math.cos(radians) * radius },
+                    { translateY: Math.sin(radians) * radius },
+                  ],
+                },
+              ]}
+            >
+              <Animated.View style={{ transform: [{ rotate: counter }] }}>
+                <CoinIcon symbol={coin.symbol} size={coin.size} />
+              </Animated.View>
+            </View>
+          );
+        })}
+      </Animated.View>
     </View>
   );
 }

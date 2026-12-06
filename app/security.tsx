@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
 import { unlockWallet, WrongPasscodeError } from '@/wallet/keystore';
+import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
@@ -21,9 +22,12 @@ import { colors, radius, spacing, typography } from '@/theme';
  * - "Legacy Address" toggles a Bitcoin address format this build does not
  *   derive. Rather than a dead switch, the row says what it would do.
  *
- * The biometric row is a real toggle, because that one genuinely is optional.
+ * The biometric row reports what was actually stored, not what the device could
+ * do: a switch showing "on" because Face ID is enrolled, when the key was saved
+ * without it, would be a false statement about the wallet's protection.
  */
 export default function Security() {
+  const { biometricGate } = useWallet();
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsEnrolled, setBiometricsEnrolled] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -136,18 +140,19 @@ export default function Security() {
           state="on"
         />
 
-        <ToggleRow
+        <FactRow
           icon="finger-print"
-          title="Require Face ID / fingerprint"
+          title="Face ID / fingerprint"
           body={
-            !biometricsAvailable
-              ? 'This device has no biometric sensor.'
-              : !biometricsEnrolled
-                ? 'Set up Face ID or a fingerprint in system settings first.'
-                : 'Set when the wallet was created. To change it, erase the wallet and restore from your phrase.'
+            biometricGate === true
+              ? 'On. The system checks your face or fingerprint before the encrypted key can be read. To change it, erase the wallet and restore from your phrase.'
+              : biometricGate === false
+                ? !biometricsAvailable || !biometricsEnrolled
+                  ? 'Off. This device has no biometrics set up, so the key is protected by your passcode only.'
+                  : 'Off. The key is protected by your passcode only. To turn it on, erase the wallet and restore from your phrase.'
+                : 'Not recorded for this wallet. Treat it as off: the key is protected by your passcode.'
           }
-          value={biometricsAvailable && biometricsEnrolled}
-          disabled
+          state={biometricGate === true ? 'on' : 'off'}
         />
 
         <FactRow
@@ -195,36 +200,6 @@ function FactRow({
           name={state === 'on' ? 'checkmark-circle' : 'remove-circle-outline'}
           size={20}
           color={state === 'on' ? colors.positive : colors.textMuted}
-        />
-      </View>
-      <Text style={styles.rowBody}>{body}</Text>
-    </Card>
-  );
-}
-
-function ToggleRow({
-  icon,
-  title,
-  body,
-  value,
-  disabled,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  title: string;
-  body: string;
-  value: boolean;
-  disabled?: boolean;
-}) {
-  return (
-    <Card style={styles.row}>
-      <View style={styles.rowHead}>
-        <Ionicons name={icon} size={20} color={colors.textMuted} />
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Switch
-          value={value}
-          disabled={disabled}
-          trackColor={{ true: colors.gradient[0], false: colors.border }}
-          thumbColor={colors.text}
         />
       </View>
       <Text style={styles.rowBody}>{body}</Text>

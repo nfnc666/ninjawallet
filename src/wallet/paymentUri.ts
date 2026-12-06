@@ -1,4 +1,4 @@
-import { getAddress, isAddress } from 'ethers';
+import { formatUnits, getAddress, isAddress } from 'ethers';
 
 /**
  * Parsing what a QR code actually contains.
@@ -46,6 +46,40 @@ function readAmount(raw: string | null): string | null {
   return /^\d*\.?\d+$/.test(cleaned) ? cleaned : null;
 }
 
+/** Every EVM chain's native coin has eighteen decimals. */
+const NATIVE_DECIMALS = 18;
+
+/**
+ * Reads an EIP-681 `value` into whole coins.
+ *
+ * `value` is denominated in **wei**, not ether, and the spec allows scientific
+ * notation (`2.014e18`). Reading it as whole coins is a factor of 10^18 out:
+ * a request for 0.001 ETH would land in the amount field as a quadrillion.
+ *
+ * The conversion is done on integers. A value that is not a whole number of
+ * wei — `0.5`, or `1.5e0` — is not an amount that can exist, so it is dropped
+ * rather than rounded.
+ */
+function readWeiValue(raw: string | null): string | null {
+  if (raw === null) return null;
+
+  const match = /^(\d+)(?:\.(\d+))?(?:[eE](\d+))?$/.exec(raw.trim());
+  if (match === null) return null;
+
+  const whole = match[1] ?? '';
+  const fraction = match[2] ?? '';
+  const exponent = Number(match[3] ?? '0');
+
+  // The exponent has to absorb every fraction digit, or the result is not an
+  // integer. The cap keeps a hostile exponent from building a giant string.
+  if (!Number.isInteger(exponent) || exponent > 80 || exponent < fraction.length) return null;
+
+  const wei = BigInt(whole + fraction + '0'.repeat(exponent - fraction.length));
+  if (wei === 0n) return null;
+
+  return formatUnits(wei, NATIVE_DECIMALS).replace(/\.0$/, '');
+}
+
 /**
  * Reads a scanned string into a payment request.
  *
@@ -76,7 +110,7 @@ export function parsePaymentCode(input: string): PaymentRequest {
   throw new UnreadablePaymentCodeError('That QR code does not contain an address.');
 }
 
-/** `ethereum:0xabc…@1?value=1e18` — also tolerates `pay-` and plain `?value=`. */
+/** `ethereum:0xabc…@1?value=1e18` (value in wei) — also tolerates the `pay-` prefix. */
 function parseEip681(body: string): PaymentRequest {
   const withoutPrefix = body.startsWith('pay-') ? body.slice('pay-'.length) : body;
 
@@ -110,7 +144,11 @@ function parseEip681(body: string): PaymentRequest {
   return {
     chain: 'evm',
     address: getAddress(address),
-    amount: readAmount(query.get('value') ?? query.get('amount')),
+    // `value` is the spec's field and is in wei. `amount`, in whole coins, is
+    // not in EIP-681 but some wallets emit it; it is read only as a fallback.
+    amount: query.has('value')
+      ? readWeiValue(query.get('value'))
+      : readAmount(query.get('amount')),
     chainId,
   };
 }

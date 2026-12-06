@@ -39,8 +39,11 @@ describe('EIP-681', () => {
     expect(parsePaymentCode(`ethereum:${EVM}@1`).chainId).toBe(1);
   });
 
-  it('reads a requested amount', () => {
-    expect(parsePaymentCode(`ethereum:${EVM}@1?value=0.5`).amount).toBe('0.5');
+  it('reads the requested value as wei, not as whole coins', () => {
+    // EIP-681 denominates `value` in wei. Reading it as ether is 10^18 out: a
+    // request for 0.001 ETH would fill the amount field with a quadrillion.
+    expect(parsePaymentCode(`ethereum:${EVM}@1?value=1000000000000000`).amount).toBe('0.001');
+    expect(parsePaymentCode(`ethereum:${EVM}?value=1000000000000000000`).amount).toBe('1');
   });
 
   it('tolerates the pay- prefix', () => {
@@ -64,10 +67,35 @@ describe('EIP-681', () => {
     expect(() => parsePaymentCode(`ethereum:${EVM}@-1`)).toThrow(/chain/i);
   });
 
-  it('drops an amount that is not a plain decimal', () => {
-    // Never carry through something the amount field cannot parse.
-    expect(parsePaymentCode(`ethereum:${EVM}?value=1e18`).amount).toBeNull();
+  it('reads the scientific notation the spec allows', () => {
+    expect(parsePaymentCode(`ethereum:${EVM}?value=1e18`).amount).toBe('1');
+    expect(parsePaymentCode(`ethereum:${EVM}?value=2.014e18`).amount).toBe('2.014');
+    expect(parsePaymentCode(`ethereum:${EVM}?value=5E17`).amount).toBe('0.5');
+  });
+
+  it('drops a value that is not a whole number of wei', () => {
+    // Half a wei cannot exist; rounding it would invent an amount.
+    expect(parsePaymentCode(`ethereum:${EVM}?value=0.5`).amount).toBeNull();
+    expect(parsePaymentCode(`ethereum:${EVM}?value=1.55e1`).amount).toBeNull();
+  });
+
+  it('drops a value it cannot read, a negative one, and zero', () => {
     expect(parsePaymentCode(`ethereum:${EVM}?value=abc`).amount).toBeNull();
+    expect(parsePaymentCode(`ethereum:${EVM}?value=-1e18`).amount).toBeNull();
+    expect(parsePaymentCode(`ethereum:${EVM}?value=0`).amount).toBeNull();
+  });
+
+  it('does not let a hostile exponent build a giant number', () => {
+    expect(parsePaymentCode(`ethereum:${EVM}?value=1e999999`).amount).toBeNull();
+  });
+
+  it('never falls back to `amount` when `value` is present but unreadable', () => {
+    // Otherwise a code could carry a garbage value and a different amount.
+    expect(parsePaymentCode(`ethereum:${EVM}?value=abc&amount=5`).amount).toBeNull();
+  });
+
+  it('reads the non-standard `amount`, in whole coins, when there is no value', () => {
+    expect(parsePaymentCode(`ethereum:${EVM}?amount=0.5`).amount).toBe('0.5');
   });
 });
 
