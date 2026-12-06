@@ -42,8 +42,13 @@ export function buildRampUrl(params: {
   network: NetworkConfig;
   address: string;
   fiatCurrency?: string;
+  /**
+   * What the user typed: fiat to spend when buying, coins to sell when
+   * selling. Only a starting value — the provider shows and charges its own.
+   */
+  amount?: number | null;
 }): string {
-  const { side, network, address, fiatCurrency = 'EUR' } = params;
+  const { side, network, address, fiatCurrency = 'EUR', amount = null } = params;
 
   const query = new URLSearchParams({
     productsAvailed: side === 'buy' ? 'BUY' : 'SELL',
@@ -53,6 +58,36 @@ export function buildRampUrl(params: {
     fiatCurrency,
     disableWalletAddressForm: 'true',
   });
+  if (amount !== null && amount > 0) {
+    query.set(side === 'buy' ? 'fiatAmount' : 'cryptoAmount', String(amount));
+  }
 
   return `${ONRAMP_URL}/?${query}`;
+}
+
+/** Longest amount accepted, in characters: far past any real purchase. */
+const MAX_AMOUNT_LENGTH = 16;
+
+/**
+ * Reads a typed amount. Accepts a comma or a point as the decimal mark;
+ * anything that is not a plain positive number is null rather than a guess.
+ */
+export function parseRampAmount(input: string): number | null {
+  const cleaned = input.trim().replace(',', '.');
+  if (cleaned.length === 0 || cleaned.length > MAX_AMOUNT_LENGTH) return null;
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * The other side of the trade at the spot price: coins for a fiat amount when
+ * buying, fiat for coins when selling. Before fees and spread, which only the
+ * provider knows — the screen says so next to it.
+ */
+export function rampEstimate(side: RampSide, amount: number, price: number): number | null {
+  if (!(amount > 0) || !(price > 0) || !Number.isFinite(amount) || !Number.isFinite(price)) {
+    return null;
+  }
+  return side === 'buy' ? amount / price : amount * price;
 }

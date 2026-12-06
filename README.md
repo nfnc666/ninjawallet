@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 464 tests, incl. BIP-39/44/84 vectors
+npm test           # 471 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -165,8 +165,8 @@ npm run lint
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |
 | Transaction history (coin and token) | Real — Blockscout, keyless |
 | NFT gallery | Real — Blockscout, keyless |
-| Buy / sell with fiat | Real handoff — opens a licensed ramp, address prefilled |
-| Staking | Informational — explains the routes, does not stake for you |
+| Buy / sell with fiat | Real handoff — estimate at the spot price, then a licensed ramp opens with the amount and address prefilled |
+| Staking | Informational — explains the routes, does not stake for you; the design's per-coin interest rates are not shown, since none are earned here |
 | Help | Real — searchable answers to what a support desk would field; no chat |
 | Activity across all assets | Real — one list from Blockscout and Esplora, grouped by day, filterable |
 | Display currency (USD/EUR/GBP) | Real — re-prices everything, persisted |

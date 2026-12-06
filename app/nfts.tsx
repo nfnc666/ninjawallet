@@ -11,8 +11,10 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 
-import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
+import { Button, Card, NinjaLogo, ScreenBackground, ScreenHeader } from '@/components';
+import { Pop } from '@/motion';
 import { useNfts } from '@/wallet/useNfts';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -27,7 +29,7 @@ export default function NftGallery() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="NFT gallery" />
+      <ScreenHeader title="Gallery" />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -44,12 +46,24 @@ export default function NftGallery() {
         ) : loading && items.length === 0 ? (
           <ActivityIndicator color={colors.text} style={styles.spinner} />
         ) : items.length === 0 ? (
-          <Card style={styles.notice}>
-            <Ionicons name="images-outline" size={22} color={colors.textMuted} />
-            <Text style={styles.noticeText}>
-              No NFTs on {network.name} for this address. Anything sent here will show up.
+          // figma 249:2656: the welcome card stands in for an empty grid.
+          <View style={styles.empty}>
+            <Pop>
+              <LinearGradient
+                colors={colors.gradientHero}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0.4, y: 1 }}
+                style={styles.welcome}
+              >
+                <NinjaLogo size={84} />
+                <Text style={styles.welcomeKicker}>Welcome to your</Text>
+                <Text style={styles.welcomeTitle}>NFT Gallery</Text>
+              </LinearGradient>
+            </Pop>
+            <Text style={styles.emptyText}>
+              NFTs you receive on {network.name} will appear here
             </Text>
-          </Card>
+          </View>
         ) : (
           <View style={styles.grid}>
             {items.map((item) => (
@@ -113,6 +127,18 @@ const styles = StyleSheet.create({
   tileText: { padding: spacing.md, gap: 2 },
   tileName: { ...typography.bodySmall, color: colors.text },
   tileCollection: { ...typography.caption, color: colors.textMuted },
+  empty: { alignItems: 'center', gap: spacing.xxl, paddingTop: spacing.xxl },
+  welcome: {
+    width: 290,
+    aspectRatio: 1,
+    borderRadius: radius.sheet,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
+  welcomeKicker: { ...typography.body, color: colors.text, marginTop: spacing.lg },
+  welcomeTitle: { ...typography.headline, color: colors.text },
+  emptyText: { ...typography.bodySmall, color: colors.textMuted, textAlign: 'center' },
   notice: { gap: spacing.md, padding: spacing.lg, alignItems: 'flex-start' },
   noticeText: { ...typography.bodySmall, color: colors.textMuted },
   disclaimer: { ...typography.caption, color: colors.textMuted },

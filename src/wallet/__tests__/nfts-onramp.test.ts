@@ -1,5 +1,5 @@
 import { fetchNfts } from '../history';
-import { buildRampUrl, rampAvailability } from '../onramp';
+import { buildRampUrl, parseRampAmount, rampAvailability, rampEstimate } from '../onramp';
 import { NETWORKS } from '../networks';
 
 const OWNER = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
@@ -112,5 +112,41 @@ describe('buildRampUrl', () => {
   it('locks the address field so the prefill cannot be edited away', () => {
     const url = buildRampUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER });
     expect(url).toContain('disableWalletAddressForm=true');
+  });
+});
+
+describe('ramp amounts', () => {
+  it('starts a purchase at the fiat amount typed, and a sale at the coins typed', () => {
+    const buy = buildRampUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER, amount: 150 });
+    expect(buy).toContain('fiatAmount=150');
+    expect(buy).not.toContain('cryptoAmount');
+    const sell = buildRampUrl({ side: 'sell', network: NETWORKS.ethereum, address: OWNER, amount: 0.5 });
+    expect(sell).toContain('cryptoAmount=0.5');
+    expect(sell).not.toContain('fiatAmount');
+  });
+
+  it('leaves the amount to the provider when none was typed', () => {
+    const url = buildRampUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER, amount: null });
+    expect(url).not.toMatch(/Amount=/);
+  });
+
+  it('reads a typed amount, with either decimal mark', () => {
+    expect(parseRampAmount('150')).toBe(150);
+    expect(parseRampAmount(' 12,5 ')).toBe(12.5);
+    expect(parseRampAmount('.25')).toBe(0.25);
+    expect(parseRampAmount('3.')).toBe(3);
+  });
+
+  it('refuses what is not a plain positive amount', () => {
+    for (const bad of ['', '0', '-5', '1e3', '1.2.3', 'abc', '12345678901234567']) {
+      expect(parseRampAmount(bad)).toBeNull();
+    }
+  });
+
+  it('estimates the other side at the spot price', () => {
+    expect(rampEstimate('buy', 150, 30_000)).toBeCloseTo(0.005);
+    expect(rampEstimate('sell', 0.5, 2_000)).toBe(1_000);
+    expect(rampEstimate('buy', 150, 0)).toBeNull();
+    expect(rampEstimate('buy', 150, Number.NaN)).toBeNull();
   });
 });

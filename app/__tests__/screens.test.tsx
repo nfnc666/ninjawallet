@@ -768,3 +768,39 @@ describe('menu', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/(wallet)/settings');
   });
 });
+
+describe('buy and sell', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Buy = () => require('../buy').default();
+
+  beforeEach(() => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockPrices.prices = { ETH: 2_000 };
+  });
+
+  it('estimates the coins for the amount typed, at the spot price', () => {
+    const tree = render(Buy as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Amount in USD' }).props.onChangeText('150');
+    });
+    const text = textOf(tree.root);
+    expect(text).toContain('~0.075');
+    expect(text).toContain('1 ETH = $2,000.00');
+    expect(text).toMatch(/before the provider’s fees/);
+  });
+
+  it('switches to selling, asks for coins and clears the dollar amount', () => {
+    const tree = render(Buy as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ accessibilityLabel: 'Amount in USD' }).props.onChangeText('150');
+    });
+    const sell = tree.root.findAll(
+      (node) => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function',
+    )[1];
+    act(() => sell?.props.onPress());
+    const field = tree.root.findByProps({ accessibilityLabel: 'Amount in ETH' });
+    expect(field.props.value).toBe('');
+    act(() => field.props.onChangeText('0.5'));
+    expect(textOf(tree.root)).toContain('~$1,000.00');
+  });
+});
