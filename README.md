@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 391 tests, incl. BIP-39/44/84 vectors
+npm test           # 450 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -159,6 +159,7 @@ npm run lint
 | Bitcoin address (BIP-84, `bc1…`) | Real — derived from the same seed |
 | Bitcoin balance and history | Real — Esplora, keyless, one address |
 | Bitcoin send | Real — coin selection, chosen fee rate, P2WPKH signing by @scure/btc-signer, mainnet only |
+| Bitcoin private-key import | Real sweep — compressed WIF only; moves the coins into this wallet, never stores the key |
 | Swap | Real — 0x aggregator, needs an API key, mainnet only |
 | Spot prices and portfolio total | Real — live feed, names what it could not price |
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |
@@ -166,7 +167,8 @@ npm run lint
 | NFT gallery | Real — Blockscout, keyless |
 | Buy / sell with fiat | Real handoff — opens a licensed ramp, address prefilled |
 | Staking | Informational — explains the routes, does not stake for you |
-| Help | Real — answers what a support desk would field |
+| Help | Real — searchable answers to what a support desk would field; no chat |
+| Activity across all assets | Real — one list from Blockscout and Esplora, grouped by day, filterable |
 | Display currency (USD/EUR/GBP) | Real — re-prices everything, persisted |
 | Markets / top gainers | Real — live prices and 24h moves, keyless |
 | Security screen | Real — backup, and honest about what is not a toggle |
@@ -258,6 +260,10 @@ Decisions worth knowing about before trusting this with anything:
   endpoints are public services; every lookup tells them which addresses you
   hold. `EXPO_PUBLIC_PRICE_API_URL`, `EXPO_PUBLIC_HISTORY_API_URL` and
   `EXPO_PUBLIC_BITCOIN_API_URL` point them at your own instance.
+- **An imported private key is swept, not kept.** The key is used once to sign
+  a transaction that moves its coins to this wallet's own address, then zeroed.
+  A pasted key is cleared from the clipboard and only its last four characters
+  are shown. The fee on the signed transaction must equal the one reviewed.
 - **The bitcoin balance covers one address.** The wallet reads the BIP-84
   address at index 0 — the one it shows under Receive — not the whole account
   xpub. Coins sent to another index derived from the same phrase are still
@@ -273,7 +279,11 @@ app/                      expo-router routes
   (wallet)/               tabs: portfolio, swap, settings
   coin/[symbol].tsx       asset detail
   send/[symbol].tsx       transfer: compose, review the real fee, sign, broadcast
-  receive/[symbol].tsx    QR + address
+  receive/[symbol].tsx    QR + address, with an asset picker
+  history.tsx             activity across every asset
+  assets.tsx              every supported asset
+  bitcoin/                bitcoin settings, private-key sweep
+  support.tsx             help: search, answers, no chat
 src/
   theme/                  design tokens read out of the Figma file
   components/             Button, Card, CoinRow, CoinIcon, TextField, …

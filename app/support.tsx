@@ -2,11 +2,21 @@ import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Card, ScreenBackground, ScreenHeader } from '@/components';
-import { colors, radius, spacing, typography } from '@/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Card, NinjaLogo, TextField } from '@/components';
+import { PressableScale, Rise } from '@/motion';
+import { colors, layout, radius, spacing, typography } from '@/theme';
 
 /**
- * figma 249:3228 ("support") and 249:3382 ("help").
+ * figma 249:3511 ("help-home"), with the content of 249:3228 ("support") and
+ * 249:3382 ("help"): the gradient greeting, a link to the supported assets,
+ * and the common questions under a search field.
+ *
+ * The design's "Ask a question — AI agent and team can help" card and its
+ * Messages tab need a server and a support team behind them; neither exists.
  *
  * The design shows a live support chat. There is no support desk behind this
  * build, so offering a chat box would be a dead end at exactly the moment
@@ -14,6 +24,22 @@ import { colors, radius, spacing, typography } from '@/theme';
  * would field instead, and is blunt about what cannot be recovered.
  */
 const FAQ = [
+  {
+    q: 'Why is my transaction pending?',
+    a: "It has been sent but no block has included it yet. On Ethereum that is usually seconds; on Bitcoin it depends on the fee rate you chose against everyone else's, from minutes to hours when the network is busy. Pending coins are shown apart from your balance until they confirm. The app cannot speed up a transaction once it is sent.",
+  },
+  {
+    q: 'How do I refresh my wallet?',
+    a: 'Pull down on the wallet screen, a coin, or the history. Balances are read live from the chain each time; nothing is cached on a server, because there is no server.',
+  },
+  {
+    q: 'What can I do if my Bitcoin transaction failed?',
+    a: 'If it was never broadcast, the error says why — most often the fee was below what nodes relay, or a coin it spent was already spent. Nothing left your wallet; try again. A broadcast Bitcoin transaction cannot fail in the way an Ethereum one can: it is either confirmed or still waiting.',
+  },
+  {
+    q: 'Does Ninja Wallet have transaction fees to send or receive?',
+    a: 'Ninja Wallet takes no fee of its own, ever. Sending pays the network fee, which goes to miners or validators and is shown before you sign. Receiving costs nothing. Swaps and fiat purchases go through third parties, who may charge their own.',
+  },
   {
     q: 'I lost my recovery phrase. Can you restore my wallet?',
     a: 'No. Nobody can. The phrase is the only copy of your keys — it is not stored on any server, so there is nothing to reset. This is the trade-off of self-custody: no one can lock you out, and no one can let you back in.',
@@ -45,7 +71,11 @@ const FAQ = [
 ] as const;
 
 const LINKS = [
-  { icon: 'book-outline', label: 'How self-custody works', url: 'https://ethereum.org/en/wallets/' },
+  {
+    icon: 'book-outline',
+    label: 'How self-custody works',
+    url: 'https://ethereum.org/en/wallets/',
+  },
   {
     icon: 'shield-outline',
     label: 'Spotting crypto scams',
@@ -59,13 +89,60 @@ const LINKS = [
 ] as const;
 
 export default function Support() {
-  const [open, setOpen] = useState<number | null>(0);
+  const [open, setOpen] = useState<number | null>(null);
+  const [query, setQuery] = useState('');
+
+  const needle = query.trim().toLowerCase();
+  const matches = FAQ.map((entry, index) => ({ entry, index })).filter(
+    ({ entry }) =>
+      needle === '' ||
+      entry.q.toLowerCase().includes(needle) ||
+      entry.a.toLowerCase().includes(needle),
+  );
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/(wallet)'));
 
   return (
-    <ScreenBackground>
-      <ScreenHeader title="Help" />
+    <View style={styles.root}>
+      <LinearGradient
+        colors={colors.gradientHero}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
+        style={styles.head}
+      >
+        <SafeAreaView edges={['top']} style={styles.headInner}>
+          <View style={styles.headTop}>
+            <View style={styles.avatar}>
+              <NinjaLogo size={44} />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={12}
+              onPress={close}
+            >
+              <Ionicons name="close" size={26} color={colors.text} />
+            </Pressable>
+          </View>
+          <Rise>
+            <Text style={styles.greeting}>hi there!{'\n'}How can we help?</Text>
+          </Rise>
+          <PressableScale
+            accessibilityRole="button"
+            onPress={() => router.push('/assets')}
+            pressedScale={0.98}
+            style={styles.assetsButton}
+          >
+            <Text style={styles.assetsText}>Supported assets</Text>
+          </PressableScale>
+        </SafeAreaView>
+      </LinearGradient>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
         <Card style={styles.notice}>
           <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>
@@ -74,30 +151,50 @@ export default function Support() {
           </Text>
         </Card>
 
-        <Text style={styles.sectionTitle}>Common questions</Text>
+        <Card style={styles.faqCard}>
+          <TextField
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setOpen(null);
+            }}
+            placeholder="Search for help"
+            icon="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
 
-        {FAQ.map((entry, index) => {
-          const expanded = open === index;
-          return (
-            <Pressable
-              key={entry.q}
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              onPress={() => setOpen(expanded ? null : index)}
-              style={({ pressed }) => [styles.faq, pressed && styles.faqPressed]}
-            >
-              <View style={styles.faqHead}>
-                <Text style={styles.question}>{entry.q}</Text>
-                <Ionicons
-                  name={expanded ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </View>
-              {expanded ? <Text style={styles.answer}>{entry.a}</Text> : null}
-            </Pressable>
-          );
-        })}
+          {matches.length === 0 ? (
+            <Text style={styles.empty}>Nothing matches “{query.trim()}”.</Text>
+          ) : (
+            matches.map(({ entry, index }) => {
+              const expanded = open === index;
+              return (
+                <Pressable
+                  key={entry.q}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
+                  onPress={() => setOpen(expanded ? null : index)}
+                  style={({ pressed }) => [styles.faq, pressed && styles.faqPressed]}
+                >
+                  <View style={styles.faqHead}>
+                    <Text style={styles.question}>{entry.q}</Text>
+                    <Ionicons
+                      name={expanded ? 'chevron-down' : 'chevron-forward'}
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </View>
+                  {expanded ? (
+                    <Rise distance={6}>
+                      <Text style={styles.answer}>{entry.a}</Text>
+                    </Rise>
+                  ) : null}
+                </Pressable>
+              );
+            })
+          )}
+        </Card>
 
         <Text style={styles.sectionTitle}>Read more</Text>
 
@@ -114,16 +211,58 @@ export default function Support() {
           </Pressable>
         ))}
       </ScrollView>
-    </ScreenBackground>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { gap: spacing.md, paddingBottom: spacing.xxxl },
+  root: { flex: 1, backgroundColor: colors.background },
+  head: { borderBottomLeftRadius: radius.sheet, borderBottomRightRadius: radius.sheet },
+  headInner: {
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing.xl,
+    gap: spacing.lg,
+  },
+  headTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: spacing.md,
+  },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  greeting: { ...typography.headline, color: colors.text },
+  assetsButton: {
+    height: 52,
+    borderRadius: radius.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.text,
+  },
+  assetsText: { ...typography.bodySmall, color: colors.textMuted, textDecorationLine: 'underline' },
+  faqCard: { gap: spacing.sm, padding: spacing.md },
+  empty: { ...typography.bodySmall, color: colors.textMuted, padding: spacing.md },
+  body: {
+    gap: spacing.md,
+    paddingTop: spacing.lg,
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing.xxxl,
+  },
   notice: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
   noticeText: { ...typography.bodySmall, flex: 1, color: colors.textMuted },
   sectionTitle: { ...typography.title, color: colors.text, marginTop: spacing.lg },
-  faq: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.surface },
+  faq: {
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+  },
   faqPressed: { backgroundColor: colors.surfacePressed },
   faqHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   question: { ...typography.body, color: colors.text, flex: 1 },

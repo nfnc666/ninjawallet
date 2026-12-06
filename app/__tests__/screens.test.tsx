@@ -678,3 +678,30 @@ describe('bitcoin import', () => {
     expect(mockClipboard.value).toBe('');
   });
 });
+
+describe('help', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Support = () => require('../support').default();
+
+  it('greets as the design does and lists the design\'s questions', () => {
+    const text = textOf(render(Support as React.ComponentType).root);
+    expect(text).toContain('How can we help?');
+    expect(text).toContain('Why is my transaction pending?');
+    expect(text).toContain('Does Ninja Wallet have transaction fees to send or receive?');
+  });
+
+  it('narrows the questions to the search', () => {
+    const tree = render(Support as React.ComponentType);
+    act(() => {
+      tree.root.findByProps({ placeholder: 'Search for help' }).props.onChangeText('phrase');
+    });
+    const text = textOf(tree.root);
+    expect(text).toContain('I lost my recovery phrase. Can you restore my wallet?');
+    expect(text).not.toContain('How do I refresh my wallet?');
+  });
+
+  it('opens with no chat to type into', () => {
+    const text = textOf(render(Support as React.ComponentType).root);
+    expect(text).toMatch(/no live support chat/i);
+  });
+});
