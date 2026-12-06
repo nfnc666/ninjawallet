@@ -24,3 +24,6 @@ jobs:
     type: testflight
     params:
       build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
+      internal_groups:
+        - Ninja Wallet Internal
