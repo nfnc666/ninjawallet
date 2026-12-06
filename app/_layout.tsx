@@ -48,6 +48,7 @@ export default function RootLayout() {
           {/* The gate and the two shells cross-fade: moving between "locked"
               and "unlocked" is a change of state, not a step deeper in. */}
           <Stack.Screen name="index" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(onboarding)/intro" options={{ animation: 'fade' }} />
           <Stack.Screen name="(onboarding)/welcome" options={{ animation: 'fade' }} />
           <Stack.Screen name="(onboarding)/unlock" options={{ animation: 'fade' }} />
           <Stack.Screen name="(wallet)" options={{ animation: 'fade' }} />

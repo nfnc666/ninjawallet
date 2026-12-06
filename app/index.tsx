@@ -35,7 +35,7 @@ export default function Index() {
     );
   }
 
-  if (status === 'no-wallet') return <Redirect href="/(onboarding)/welcome" />;
+  if (status === 'no-wallet') return <Redirect href="/(onboarding)/intro" />;
   if (status === 'locked') return <Redirect href="/(onboarding)/unlock" />;
   return <Redirect href="/(wallet)" />;
 }

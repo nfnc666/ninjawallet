@@ -544,3 +544,54 @@ describe('assets', () => {
     expect(text).not.toContain('Bitcoin');
   });
 });
+
+describe('intro', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Intro = () => require('../(onboarding)/intro').default();
+
+  it('opens on the brand with a continue button', () => {
+    const tree = render(Intro as React.ComponentType);
+    expect(textOf(tree.root)).toContain('CONTINUE');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Continue' }).length).toBeGreaterThan(0);
+  });
+
+  it('walks through the slides and ends at the welcome screen', () => {
+    const tree = render(Intro as React.ComponentType);
+    act(() => {
+      tree.root.findAllByProps({ accessibilityLabel: 'Continue' })[0]?.props.onPress();
+    });
+    expect(textOf(tree.root)).toContain('Effortless to Exchange');
+
+    // Two more "Continue"s, then "Get started".
+    for (let step = 0; step < 2; step += 1) {
+      act(() => {
+        tree.root
+          .findAll((node) => node.props.accessibilityRole === 'button' && node.props.onPress)
+          .find((node) => textOf(node).includes('Continue'))
+          ?.props.onPress();
+      });
+    }
+    expect(textOf(tree.root)).toContain('Your keys stay with you');
+    act(() => {
+      tree.root
+        .findAll((node) => node.props.accessibilityRole === 'button' && node.props.onPress)
+        .find((node) => textOf(node).includes('Get started'))
+        ?.props.onPress();
+    });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
+  });
+
+  it('can be skipped', () => {
+    const tree = render(Intro as React.ComponentType);
+    act(() => {
+      tree.root.findAllByProps({ accessibilityLabel: 'Continue' })[0]?.props.onPress();
+    });
+    act(() => {
+      tree.root
+        .findAll((node) => node.props.accessibilityRole === 'button' && node.props.onPress)
+        .find((node) => textOf(node) === 'Skip')
+        ?.props.onPress();
+    });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
+  });
+});
