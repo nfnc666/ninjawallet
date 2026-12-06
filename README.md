@@ -172,7 +172,7 @@ npm run lint
 | Security screen | Real — backup, and honest about what is not a toggle |
 | Terms | Real — states what the software does and does not do |
 | QR scanner for addresses | Real — EIP-681 and BIP-21, refuses what it cannot read |
-| Device sync with a desktop app | **Not implemented** — needs a pairing protocol |
+| Referrals, messages, desktop sync | **Left out on purpose** — each needs a server, and this wallet has none |
 
 Nothing in the "not implemented" rows is faked in the UI. A balance you cannot
 verify is worse than no balance, so those screens say what they cannot do.
