@@ -45,6 +45,7 @@ import { useBitcoin } from '@/wallet/useBitcoin';
 import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { hapticSuccess } from '@/motion/haptics';
 
 type Stage = 'compose' | 'review' | 'sent';
 
@@ -172,6 +173,7 @@ function EvmSend({ symbol }: { symbol: string }) {
       );
       setTxHash(tx.hash);
       setStage('sent');
+      hapticSuccess();
       balance.refresh();
       tokens.refresh();
     } catch (caught) {
@@ -396,6 +398,7 @@ function BitcoinSend() {
       );
       setTxid(await broadcast(signed.hex));
       setStage('sent');
+      hapticSuccess();
       account.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The transaction was not sent.');

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,7 +8,14 @@ import { CoinIcon, CoinRow, ScreenBackground } from '@/components';
 import { PressableScale, Rise, Skeleton, staggerDelay } from '@/motion';
 import { assetsForNetwork } from '@/wallet/assets';
 import { formatAmount, formatCoin, shortenAddress } from '@/wallet/chain';
-import { fiatValue, formatFiat, networkHasFiatValue, portfolioTotal } from '@/wallet/prices';
+import { changeFor, fetchMarkets, type MarketCoin } from '@/wallet/markets';
+import {
+  fiatValue,
+  formatFiat,
+  networkHasFiatValue,
+  portfolioChange,
+  portfolioTotal,
+} from '@/wallet/prices';
 import { usePrices } from '@/wallet/usePrices';
 import { useBalance } from '@/wallet/useBalance';
 import { useBitcoin } from '@/wallet/useBitcoin';
@@ -25,7 +32,9 @@ import { colors, radius, spacing, typography } from '@/theme';
  * says so instead.
  */
 export default function Portfolio() {
-  const { network, addresses, currency } = useWallet();
+  const { network, addresses, currency, hideBalances, setHideBalances } = useWallet();
+  /** A figure, or dots when balances are hidden. Applied to every amount on this screen. */
+  const shown = (text: string) => (hideBalances ? HIDDEN : text);
   const balance = useBalance(network, addresses?.evm ?? null);
   const bitcoin = useBitcoin(addresses?.bitcoin ?? null);
   const tokens = useTokenBalances(network, addresses?.evm ?? null);
@@ -61,6 +70,32 @@ export default function Portfolio() {
   // The card sums every holding that could be priced and names the rest, so a
   // total is never quietly short of an asset the wallet actually holds.
   const { total, unpriced } = portfolioTotal(holdings, prices);
+
+  // The day's move is a garnish: without market data the card simply has no
+  // such line, and it is never built from only some of the holdings.
+  const [markets, setMarkets] = useState<{ currency: string; coins: MarketCoin[] } | null>(null);
+  useEffect(() => {
+    if (!showFiat) return;
+    let cancelled = false;
+    fetchMarkets(currency)
+      .then((coins) => {
+        if (!cancelled) setMarkets({ currency, coins });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [currency, showFiat]);
+  const coins = markets !== null && markets.currency === currency ? markets.coins : [];
+  const dayChange = showFiat
+    ? portfolioChange(
+        holdings,
+        prices,
+        Object.fromEntries(
+          holdings.map((holding) => [holding.symbol, changeFor(holding.symbol, coins)]),
+        ),
+      )
+    : null;
   const nativeAmount = balance.value;
   const nativeFiat = showFiat && holdings.length > 0 ? total : null;
   const loading = balance.loading || bitcoin.loading || tokens.loading;
@@ -111,17 +146,32 @@ export default function Portfolio() {
             end={{ x: 1, y: 1 }}
             style={styles.balanceCard}
           >
-            <Text style={styles.balanceLabel}>
-              {showFiat ? 'Total balance' : 'Test balance — not real money'}
-            </Text>
+            <View style={styles.balanceHead}>
+              <Text style={styles.balanceLabel}>
+                {showFiat ? 'Total balance' : 'Test balance — not real money'}
+              </Text>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: hideBalances }}
+                accessibilityLabel="Hide balances"
+                hitSlop={12}
+                onPress={() => setHideBalances(!hideBalances)}
+              >
+                <Ionicons
+                  name={hideBalances ? 'eye-off-outline' : 'eye-outline'}
+                  size={20}
+                  color={colors.text}
+                />
+              </Pressable>
+            </View>
 
             {nativeFiat !== null ? (
               <Text style={styles.balanceValue} accessibilityRole="text">
-                {formatFiat(nativeFiat, currency)}
+                {shown(formatFiat(nativeFiat, currency))}
               </Text>
             ) : nativeAmount !== null ? (
               <Text style={styles.balanceValue} accessibilityRole="text">
-                {formatCoin(nativeAmount, network)} {network.currencySymbol}
+                {shown(`${formatCoin(nativeAmount, network)} ${network.currencySymbol}`)}
               </Text>
             ) : balance.error !== null ? (
               <Text style={styles.balanceValue}>—</Text>
@@ -130,9 +180,23 @@ export default function Portfolio() {
               <Skeleton width={190} height={40} style={styles.balanceSkeleton} />
             )}
 
+            {nativeFiat !== null && dayChange !== null && !hideBalances ? (
+              <View style={styles.dayChange}>
+                <Ionicons
+                  name={dayChange.amount >= 0 ? 'arrow-up' : 'arrow-down'}
+                  size={14}
+                  color={colors.text}
+                />
+                <Text style={styles.dayChangeText}>
+                  {formatFiat(Math.abs(dayChange.amount), currency)} (
+                  {Math.abs(dayChange.percent).toFixed(2)}%) today
+                </Text>
+              </View>
+            ) : null}
+
             {nativeFiat !== null && nativeAmount !== null ? (
               <Text style={styles.balanceSub}>
-                {formatCoin(nativeAmount, network)} {network.currencySymbol}
+                {shown(`${formatCoin(nativeAmount, network)} ${network.currencySymbol}`)}
               </Text>
             ) : null}
 
@@ -204,9 +268,11 @@ export default function Portfolio() {
                   symbol={asset.symbol}
                   name={asset.name}
                   balance={
-                    held === null ? undefined : `${formatAmount(held, asset.unit)} ${asset.symbol}`
+                    held === null
+                      ? undefined
+                      : shown(`${formatAmount(held, asset.unit)} ${asset.symbol}`)
                   }
-                  value={rowFiat !== null ? formatFiat(rowFiat, currency) : undefined}
+                  value={rowFiat !== null ? shown(formatFiat(rowFiat, currency)) : undefined}
                   // The note explains what the row cannot do; once a balance is
                   // real, only the missing half is still worth saying.
                   note={asset.support === 'full' && held !== null ? undefined : asset.note}
@@ -234,6 +300,9 @@ export default function Portfolio() {
     </ScreenBackground>
   );
 }
+
+/** What stands in for an amount while balances are hidden. */
+const HIDDEN = '••••••';
 
 function ActionButton({
   icon,
@@ -296,6 +365,22 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.xl,
     borderRadius: radius.sheet,
+  },
+  dayChange: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+  },
+  dayChangeText: { ...typography.caption, color: colors.text },
+  balanceHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   balanceLabel: {
     ...typography.bodySmall,

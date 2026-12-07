@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { router } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
-import { unlockWallet, LockedOutError, WrongPasscodeError } from '@/wallet/keystore';
+import {
+  unlockWallet,
+  LockedOutError,
+  WalletWipedError,
+  WrongPasscodeError,
+} from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useSecretOnScreen } from '@/security/useSecretOnScreen';
@@ -28,7 +33,7 @@ import { useSecretOnScreen } from '@/security/useSecretOnScreen';
  * without it, would be a false statement about the wallet's protection.
  */
 export default function Security() {
-  const { biometricGate, lock, setFaceUnlock } = useWallet();
+  const { biometricGate, lock, setFaceUnlock, autoWipe, setAutoWipe, walletWiped } = useWallet();
   const [faceAsking, setFaceAsking] = useState(false);
   const [facePasscode, setFacePasscode] = useState('');
   const [faceError, setFaceError] = useState<string | null>(null);
@@ -56,6 +61,42 @@ export default function Security() {
       cancelled = true;
     };
   }, []);
+
+  /** A tenth wrong passcode on this screen erases the wallet like anywhere else. */
+  const wiped = (caught: unknown): boolean => {
+    if (!(caught instanceof WalletWipedError)) return false;
+    walletWiped();
+    Alert.alert(
+      'Wallet erased',
+      'Too many wrong passcodes. This device no longer holds the wallet; it can be restored ' +
+        'with its recovery phrase.',
+    );
+    router.replace('/(onboarding)/welcome');
+    return true;
+  };
+
+  const toggleAutoWipe = (next: boolean) => {
+    if (!next) {
+      setAutoWipe(false).catch(() => undefined);
+      return;
+    }
+    Alert.alert(
+      'Erase after 10 wrong passcodes?',
+      'After ten wrong passcodes in a row, the wallet is erased from this device. Your funds ' +
+        'stay on the blockchain, but without your 12-word recovery phrase nobody can get back ' +
+        'to them. Only turn this on if the phrase is written down and safe.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Turn on',
+          style: 'destructive',
+          onPress: () => {
+            setAutoWipe(true).catch(() => undefined);
+          },
+        },
+      ],
+    );
+  };
 
   const faceOn = biometricGate === true;
   const canUseFace = biometricsAvailable && biometricsEnrolled;
@@ -85,6 +126,7 @@ export default function Security() {
         setFaceError('This device would not store it behind Face ID. It stays off.');
       }
     } catch (caught) {
+      if (wiped(caught)) return;
       setFaceError(
         caught instanceof WrongPasscodeError
           ? 'Wrong passcode.'
@@ -104,6 +146,7 @@ export default function Security() {
       setPhrase(recovered);
       setPasscode('');
     } catch (caught) {
+      if (wiped(caught)) return;
       setError(
         caught instanceof WrongPasscodeError
           ? 'Wrong passcode.'
@@ -231,6 +274,25 @@ export default function Security() {
               />
             </View>
           ) : null}
+        </Card>
+
+        <Card style={styles.row}>
+          <View style={styles.rowHead}>
+            <Ionicons name="trash-bin-outline" size={20} color={colors.textMuted} />
+            <Text style={styles.rowTitle}>Erase after 10 wrong passcodes</Text>
+            <Switch
+              accessibilityLabel="Erase the wallet after 10 wrong passcodes"
+              value={autoWipe}
+              onValueChange={toggleAutoWipe}
+              trackColor={{ true: colors.negative, false: colors.surfacePressed }}
+              thumbColor={colors.text}
+            />
+          </View>
+          <Text style={styles.rowBody}>
+            {autoWipe
+              ? 'On. Ten wrong passcodes in a row erase the wallet from this device.'
+              : 'Off. Wrong passcodes only make the next attempt wait longer.'}
+          </Text>
         </Card>
 
         <FactRow

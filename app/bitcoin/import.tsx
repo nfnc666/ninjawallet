@@ -32,6 +32,7 @@ import { formatAmount } from '@/wallet/chain';
 import { takeScannedKey } from '@/wallet/scanResult';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { hapticError, hapticSuccess } from '@/motion/haptics';
 
 type Stage = 'enter' | 'review' | 'sent';
 
@@ -77,6 +78,7 @@ export default function ImportBitcoin() {
   const fail = (caught: unknown, fallback: string) => {
     setError(caught instanceof Error ? caught.message : fallback);
     setRejections((count) => count + 1);
+    hapticError();
   };
 
   const handleFind = async () => {
@@ -118,6 +120,7 @@ export default function ImportBitcoin() {
       setTxid(await broadcast(signed.hex));
       setKey('');
       setStage('sent');
+      hapticSuccess();
     } catch (caught) {
       fail(caught, 'The transaction was not sent.');
     } finally {

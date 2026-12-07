@@ -147,6 +147,41 @@ export function portfolioTotal(
   return { total, unpriced };
 }
 
+export interface PortfolioChange {
+  /** Change over 24 hours in the display currency; negative for a loss. */
+  amount: number;
+  percent: number;
+}
+
+/**
+ * What the portfolio gained or lost over 24 hours, from each asset's own move.
+ *
+ * Null unless every held, priced asset has a known move: a figure built from
+ * half the holdings would be a number that was never true. Each asset's value
+ * a day ago is today's value divided by (1 + its move).
+ */
+export function portfolioChange(
+  holdings: Holding[],
+  prices: Record<string, number>,
+  changes: Record<string, number | null>,
+): PortfolioChange | null {
+  let today = 0;
+  let yesterday = 0;
+
+  for (const holding of holdings) {
+    const price = prices[holding.symbol];
+    if (holding.amount === 0n || price === undefined) continue;
+    const move = changes[holding.symbol];
+    if (move === null || move === undefined || !Number.isFinite(move) || move <= -100) return null;
+    const value = fiatValue(holding.amount, holding.decimals, price);
+    today += value;
+    yesterday += value / (1 + move / 100);
+  }
+
+  if (yesterday === 0) return null;
+  return { amount: today - yesterday, percent: ((today - yesterday) / yesterday) * 100 };
+}
+
 /**
  * Formats a fiat amount the way a balance line should read.
  *

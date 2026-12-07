@@ -11,6 +11,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { PressableScale } from '@/motion';
+import { hapticTap } from '@/motion/haptics';
 import { colors, layout, radius, typography } from '@/theme';
 
 export type ButtonVariant = 'primary' | 'light' | 'glass' | 'ghost' | 'danger';
@@ -36,6 +37,7 @@ export function Button({
   disabled,
   style,
   leading,
+  onPress,
   ...rest
 }: ButtonProps) {
   const isDisabled = disabled === true || loading;
@@ -81,6 +83,10 @@ export function Button({
         inert && variant === 'primary' ? styles.inertPrimary : isDisabled && styles.disabled,
         style,
       ]}
+      onPress={(event) => {
+        hapticTap();
+        onPress?.(event);
+      }}
       {...rest}
     >
       {variant === 'primary' && !inert ? (

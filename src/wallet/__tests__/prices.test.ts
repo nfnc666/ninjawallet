@@ -1,5 +1,6 @@
 import {
   fiatValue,
+  portfolioChange,
   portfolioTotal,
   formatFiat,
   fetchPrices,
@@ -175,5 +176,34 @@ describe('portfolioTotal', () => {
 
   it('totals nothing for an empty wallet', () => {
     expect(portfolioTotal([], { ETH: 3000 })).toEqual({ total: 0, unpriced: [] });
+  });
+});
+
+describe('portfolioChange', () => {
+  const eth = { symbol: 'ETH', amount: 10n ** 18n, decimals: 18 };
+  const usdc = { symbol: 'USDC', amount: 1_000_000_000n, decimals: 6 };
+
+  it('weights each asset by its value', () => {
+    // 1 ETH at 2,200 after +10% was 2,000; 1,000 USDC did not move.
+    const change = portfolioChange([eth, usdc], { ETH: 2_200, USDC: 1 }, { ETH: 10, USDC: 0 });
+    expect(change?.amount).toBeCloseTo(200);
+    expect(change?.percent).toBeCloseTo((200 / 3_000) * 100);
+  });
+
+  it('reports a loss as negative', () => {
+    const change = portfolioChange([eth], { ETH: 1_800 }, { ETH: -10 });
+    expect(change?.amount).toBeCloseTo(-200);
+    expect(change?.percent).toBeCloseTo(-10);
+  });
+
+  it('says nothing when a held asset has no known move', () => {
+    expect(portfolioChange([eth, usdc], { ETH: 2_200, USDC: 1 }, { ETH: 10, USDC: null })).toBeNull();
+    expect(portfolioChange([eth, usdc], { ETH: 2_200, USDC: 1 }, { ETH: 10 })).toBeNull();
+  });
+
+  it('ignores assets that are not held or not priced', () => {
+    const empty = { symbol: 'DAI', amount: 0n, decimals: 18 };
+    expect(portfolioChange([eth, empty], { ETH: 2_200, DAI: 1 }, { ETH: 10 })?.amount).toBeCloseTo(200);
+    expect(portfolioChange([], {}, {})).toBeNull();
   });
 });

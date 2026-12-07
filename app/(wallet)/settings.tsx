@@ -6,7 +6,12 @@ import { router } from 'expo-router';
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
 import { shortenAddress } from '@/wallet/chain';
 import { findCurrency } from '@/wallet/currency';
-import { LockedOutError, unlockWallet, WrongPasscodeError } from '@/wallet/keystore';
+import {
+  LockedOutError,
+  unlockWallet,
+  WalletWipedError,
+  WrongPasscodeError,
+} from '@/wallet/keystore';
 import { NETWORKS, type NetworkId } from '@/wallet/networks';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -14,7 +19,8 @@ import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 
 /** figma 249:3595 ("setting") — grouped rows on the dark surface. */
 export default function Settings() {
-  const { network, setNetwork, addresses, currency, lock, forgetWallet } = useWallet();
+  const { network, setNetwork, addresses, currency, lock, forgetWallet, walletWiped } =
+    useWallet();
   const [revealPasscode, setRevealPasscode] = useState('');
   const [revealedPhrase, setRevealedPhrase] = useState<string | null>(null);
   useSecretOnScreen(revealedPhrase !== null);
@@ -43,6 +49,12 @@ export default function Settings() {
       setRevealedPhrase(phrase);
       setRevealPasscode('');
     } catch (caught) {
+      if (caught instanceof WalletWipedError) {
+        // The tenth wrong passcode, with auto-erase on: the wallet is gone.
+        walletWiped();
+        router.replace('/(onboarding)/welcome');
+        return;
+      }
       setRevealError(
         caught instanceof WrongPasscodeError
           ? 'Wrong passcode.'

@@ -50,9 +50,12 @@ import {
   readLockout,
   readWalletMeta,
   saveWallet,
+  setAutoWipe,
   setQuickUnlock,
   unlockWallet,
   unlockWithBiometrics,
+  WalletWipedError,
+  WIPE_AFTER,
   WrongPasscodeError,
 } from '../keystore';
 /* eslint-enable import/first */
@@ -135,7 +138,7 @@ describe('Face ID unlock', () => {
     const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
     expect(saved.biometricGate).toBe(true);
     expect(mockStore.options.get(QUICK)?.requireAuthentication).toBe(true);
-    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true });
+    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true, autoWipe: false });
   });
 
   it('never puts the keystore itself behind biometrics', async () => {
@@ -171,7 +174,7 @@ describe('Face ID unlock', () => {
 
     expect(saved.biometricGate).toBe(false);
     expect(mockStore.items.has(QUICK)).toBe(false);
-    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false, autoWipe: false });
     expect((await unlockWallet(PASSCODE)).phrase).toBe(PHRASE);
   });
 
@@ -187,7 +190,7 @@ describe('Face ID unlock', () => {
 
   it('reads unparseable metadata as off, never as on', async () => {
     mockStore.items.set(META, '{{{');
-    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false, autoWipe: false });
   });
 
   it('can be switched on later, only with the right passcode', async () => {
@@ -206,7 +209,7 @@ describe('Face ID unlock', () => {
     await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
     expect(await setQuickUnlock(false)).toBe(false);
     expect(mockStore.items.has(QUICK)).toBe(false);
-    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false, autoWipe: false });
     await expect(unlockWithBiometrics()).rejects.toBeInstanceOf(QuickUnlockUnavailableError);
   });
 
@@ -215,7 +218,7 @@ describe('Face ID unlock', () => {
     // As an older build left it: Face ID on, but guarding the keystore.
     mockStore.items.set(META, JSON.stringify({ biometricGate: true }));
     await unlockWallet(PASSCODE);
-    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true });
+    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true, autoWipe: false });
     expect((await unlockWithBiometrics()).phrase).toBe(PHRASE);
   }, 30_000);
 });
@@ -328,4 +331,60 @@ describe('wrong-passcode throttle', () => {
     await miss(1, T0);
     expect(await readLockout(T0)).not.toBeNull();
   }, 30_000);
+});
+
+describe('erase after ten wrong passcodes', () => {
+  const T0 = 1_700_000_000_000;
+  const HOUR = 60 * 60_000;
+
+  /** One wrong passcode per two hours, so no wait is ever in the way. */
+  async function missAt(index: number) {
+    return unlockWallet('wrong passcode', undefined, () => T0 + index * 2 * HOUR);
+  }
+
+  it('is off unless switched on: ten misses leave the wallet in place', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    for (let i = 0; i < WIPE_AFTER + 2; i += 1) {
+      await expect(missAt(i)).rejects.toBeInstanceOf(WrongPasscodeError);
+    }
+    expect(await hasWallet()).toBe(true);
+    const unlocked = await unlockWallet(PASSCODE, undefined, () => T0 + 100 * HOUR);
+    expect(unlocked.phrase).toBe(PHRASE);
+  }, 60_000);
+
+  it('erases everything on the tenth miss when switched on, and counts down to it', async () => {
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    await setAutoWipe(true);
+    expect((await readWalletMeta())?.autoWipe).toBe(true);
+
+    for (let i = 0; i < WIPE_AFTER - 1; i += 1) {
+      const error = await missAt(i).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(WrongPasscodeError);
+      expect((error as WrongPasscodeError).attemptsLeft).toBe(WIPE_AFTER - 1 - i);
+    }
+    expect(await hasWallet()).toBe(true);
+
+    await expect(missAt(WIPE_AFTER)).rejects.toBeInstanceOf(WalletWipedError);
+    expect(mockStore.items.size).toBe(0);
+    expect(await hasWallet()).toBe(false);
+  }, 60_000);
+
+  it('starts the count again after a right passcode', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await setAutoWipe(true);
+    for (let i = 0; i < 4; i += 1) await missAt(i).catch(() => undefined);
+    await unlockWallet(PASSCODE, undefined, () => T0 + 50 * HOUR);
+    const error = await unlockWallet('wrong passcode', undefined, () => T0 + 60 * HOUR).catch(
+      (caught: unknown) => caught,
+    );
+    expect((error as WrongPasscodeError).attemptsLeft).toBe(WIPE_AFTER - 1);
+  }, 60_000);
+
+  it('survives changing Face ID: the setting is kept', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await setAutoWipe(true);
+    await setQuickUnlock(true, PASSCODE);
+    await setQuickUnlock(false);
+    expect((await readWalletMeta())?.autoWipe).toBe(true);
+  }, 60_000);
 });

@@ -45,6 +45,11 @@ export interface WalletMeta {
    * wallet is moved to quick unlock after its next passcode unlock.
    */
   quickUnlock: boolean;
+  /**
+   * Erase the wallet from this device after {@link WIPE_AFTER} wrong
+   * passcodes in a row. Off unless the owner switched it on.
+   */
+  autoWipe: boolean;
 }
 
 /**
@@ -69,7 +74,11 @@ export interface UnlockedWallet {
 }
 
 export class WrongPasscodeError extends Error {
-  constructor() {
+  /**
+   * Attempts left before the wallet erases itself, when auto-wipe is on;
+   * null when it is off.
+   */
+  constructor(readonly attemptsLeft: number | null = null) {
     super('Wrong passcode.');
     this.name = 'WrongPasscodeError';
   }
@@ -91,15 +100,20 @@ export async function readWalletMeta(): Promise<WalletMeta | null> {
   const raw = await SecureStore.getItemAsync(META_KEY);
   if (raw === null) return null;
   try {
-    const parsed = JSON.parse(raw) as { biometricGate?: unknown; quickUnlock?: unknown } | null;
+    const parsed = JSON.parse(raw) as {
+      biometricGate?: unknown;
+      quickUnlock?: unknown;
+      autoWipe?: unknown;
+    } | null;
     return {
       biometricGate: parsed?.biometricGate === true,
       quickUnlock: parsed?.quickUnlock === true,
+      autoWipe: parsed?.autoWipe === true,
     };
   } catch {
     // Unreadable metadata still means a wallet was saved; assume no gate, the
     // claim that cannot overstate the protection.
-    return { biometricGate: false, quickUnlock: false };
+    return { biometricGate: false, quickUnlock: false, autoWipe: false };
   }
 }
 
@@ -172,7 +186,7 @@ export async function saveWallet(
   await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY).catch(() => undefined);
   const biometricGate =
     options.requireAuthentication === true ? await storeQuickUnlock(passcode) : false;
-  await writeMeta({ biometricGate, quickUnlock: biometricGate });
+  await writeMeta({ biometricGate, quickUnlock: biometricGate, autoWipe: false });
 
   return { addresses: deriveAddresses(normalized), biometricGate };
 }
@@ -181,6 +195,35 @@ async function writeMeta(meta: WalletMeta): Promise<void> {
   await SecureStore.setItemAsync(META_KEY, JSON.stringify(meta), {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
+}
+
+/** Changes some of the recorded facts and keeps the rest. */
+async function updateMeta(patch: Partial<WalletMeta>): Promise<void> {
+  const current = (await readWalletMeta()) ?? {
+    biometricGate: false,
+    quickUnlock: false,
+    autoWipe: false,
+  };
+  await writeMeta({ ...current, ...patch });
+}
+
+/** Wrong passcodes in a row after which an auto-wipe wallet erases itself. */
+export const WIPE_AFTER = 10;
+
+/**
+ * Switches "erase after ten wrong passcodes" on or off. The wallet stays
+ * recoverable from the recovery phrase; only this device's copy is erased.
+ */
+export async function setAutoWipe(enabled: boolean): Promise<void> {
+  await updateMeta({ autoWipe: enabled });
+}
+
+/** Thrown by the unlock that erased the wallet: the tenth wrong passcode. */
+export class WalletWipedError extends Error {
+  constructor() {
+    super('Too many wrong passcodes. The wallet was erased from this device.');
+    this.name = 'WalletWipedError';
+  }
 }
 
 /** Puts the passcode behind the biometric check. False when the device refuses. */
@@ -234,13 +277,13 @@ export async function unlockWithBiometrics(
 export async function setQuickUnlock(enabled: boolean, passcode?: string): Promise<boolean> {
   if (!enabled) {
     await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY);
-    await writeMeta({ biometricGate: false, quickUnlock: false });
+    await updateMeta({ biometricGate: false, quickUnlock: false });
     return false;
   }
   if (passcode === undefined) throw new Error('The passcode is needed to turn this on.');
   await unlockWallet(passcode);
   const stored = await storeQuickUnlock(passcode);
-  await writeMeta({ biometricGate: stored, quickUnlock: stored });
+  await updateMeta({ biometricGate: stored, quickUnlock: stored });
   return stored;
 }
 
@@ -257,7 +300,7 @@ async function migrateLegacyGate(json: string, passcode: string): Promise<void> 
     requireAuthentication: false,
   });
   const stored = await storeQuickUnlock(passcode);
-  await writeMeta({ biometricGate: stored, quickUnlock: stored });
+  await updateMeta({ biometricGate: stored, quickUnlock: stored });
 }
 
 /** Wrong passcodes allowed before attempts are spaced out. */
@@ -367,6 +410,14 @@ async function tryUnlock(
         JSON.stringify({ failures: failures + 1, at: now() }),
         { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY },
       );
+      const meta = await readWalletMeta();
+      if (meta?.autoWipe === true) {
+        if (failures + 1 >= WIPE_AFTER) {
+          await deleteWallet();
+          throw new WalletWipedError();
+        }
+        throw new WrongPasscodeError(WIPE_AFTER - (failures + 1));
+      }
       throw new WrongPasscodeError();
     }
     throw error;

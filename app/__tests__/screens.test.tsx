@@ -35,6 +35,11 @@ const mockWallet = {
   setFaceUnlock: jest.fn(),
   faceUnlock: false,
   biometricGate: false as boolean | null,
+  hideBalances: false,
+  setHideBalances: jest.fn(),
+  autoWipe: false,
+  setAutoWipe: jest.fn(async () => undefined),
+  walletWiped: jest.fn(),
   createWallet: jest.fn(),
   retryLoad: jest.fn(),
   network: NETWORKS.sepolia,
@@ -122,6 +127,16 @@ jest.mock('@/wallet/keystore', () => ({
   readLockout: jest.fn(async () => mockLockout.until),
 }));
 
+const mockMarkets = { coins: [] as { id: string; changePercent24h: number | null }[] };
+jest.mock('@/wallet/markets', () => ({
+  ...jest.requireActual('@/wallet/markets'),
+  // With no market data set up the request simply never answers, so a screen
+  // that asks for it is not updated after its test has finished.
+  fetchMarkets: jest.fn(() =>
+    mockMarkets.coins.length > 0 ? Promise.resolve(mockMarkets.coins) : new Promise(() => {}),
+  ),
+}));
+
 jest.mock('expo-local-authentication', () => ({
   hasHardwareAsync: jest.fn(async () => true),
   isEnrolledAsync: jest.fn(async () => true),
@@ -175,7 +190,9 @@ function render(Screen: React.ComponentType) {
 // Entrance animations and loading pulses keep timers alive. Unmounting stops
 // them, so nothing fires into an environment Jest has already torn down.
 jest.useFakeTimers();
-afterEach(() => {
+afterEach(async () => {
+  // Let fetches a screen started settle inside act before it is torn down.
+  await act(async () => {});
   act(() => {
     mounted.splice(0).forEach((tree) => tree.unmount());
     jest.clearAllTimers();
@@ -212,6 +229,21 @@ describe('portfolio', () => {
     const text = textOf(tree.root);
     expect(text).toContain('1.5 SepoliaETH');
     expect(text).toContain('Sepolia Testnet');
+  });
+
+  it('shows no amount anywhere while balances are hidden', () => {
+    mockWallet.hideBalances = true;
+    const text = textOf(render(Portfolio as React.ComponentType).root);
+    mockWallet.hideBalances = false;
+    expect(text).toContain('••••••');
+    expect(text).not.toContain('1.5');
+    expect(text).not.toMatch(/0\.25|\$\d/);
+  });
+
+  it('flips the hide-balances setting from the eye on the card', () => {
+    const tree = render(Portfolio as React.ComponentType);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Hide balances' }).props.onPress());
+    expect(mockWallet.setHideBalances).toHaveBeenCalledWith(true);
   });
 
   it('labels a testnet balance as not real money', () => {
@@ -477,6 +509,27 @@ describe('tokens on mainnet', () => {
     mockWallet.network = NETWORKS.ethereum;
     mockTokens.balances = { USDC: parseUnits('250', 6) };
     mockPrices.prices = { ETH: 2_000, USDC: 1, BTC: 40_000 };
+  });
+
+  it('shows what the portfolio moved today when every holding has a known move', async () => {
+    mockBitcoin.balance = { confirmed: 0n, pending: 0n, txCount: 0 };
+    mockMarkets.coins = [
+      { id: 'ethereum', changePercent24h: 10 },
+      { id: 'usd-coin', changePercent24h: 0 },
+    ];
+    const tree = render(Portfolio as React.ComponentType);
+    await act(async () => {});
+    mockMarkets.coins = [];
+    // 1.5 ETH at 2,000 after +10%: worth 3,000 now, 2,727.27 a day ago.
+    expect(textOf(tree.root)).toMatch(/\$272\.73 \(\s*9\.16%\) today/);
+  });
+
+  it('shows no daily move when one holding has none, rather than a partial figure', async () => {
+    mockMarkets.coins = [{ id: 'ethereum', changePercent24h: 10 }];
+    const tree = render(Portfolio as React.ComponentType);
+    await act(async () => {});
+    mockMarkets.coins = [];
+    expect(textOf(tree.root)).not.toMatch(/today/);
   });
 
   it('lists an ERC-20 with its own decimals, not ether\'s', () => {
@@ -760,6 +813,47 @@ describe('unlock', () => {
     expect(mockWallet.unlockWithFace).not.toHaveBeenCalled();
   });
 
+  it('says how many attempts are left before the wallet erases itself', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { WrongPasscodeError } = require('@/wallet/keystore') as typeof import('@/wallet/keystore');
+    mockWallet.unlock.mockRejectedValue(new WrongPasscodeError(3));
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    act(() => {
+      tree.root.findByProps({ placeholder: 'Enter your passcode' }).props.onChangeText('123456');
+    });
+    const button = tree.root.findAll(
+      (node) => node.props.label === 'Unlock' && typeof node.props.onPress === 'function',
+    )[0];
+    await act(async () => {
+      await button?.props.onPress();
+    });
+    expect(textOf(tree.root)).toContain('3 attempts left before this wallet is erased');
+  });
+
+  it('goes back to the start once the wallet has erased itself', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { WalletWipedError } = require('@/wallet/keystore') as typeof import('@/wallet/keystore');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Alert } = require('react-native') as typeof import('react-native');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockWallet.unlock.mockRejectedValue(new WalletWipedError());
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    act(() => {
+      tree.root.findByProps({ placeholder: 'Enter your passcode' }).props.onChangeText('123456');
+    });
+    const button = tree.root.findAll(
+      (node) => node.props.label === 'Unlock' && typeof node.props.onPress === 'function',
+    )[0];
+    await act(async () => {
+      await button?.props.onPress();
+    });
+    expect(alert).toHaveBeenCalledWith('Wallet erased', expect.stringMatching(/recovery phrase/));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
+    alert.mockRestore();
+  });
+
   it('offers no Face ID when it is not set up', async () => {
     const tree = render(Unlock as React.ComponentType);
     await act(async () => {});
@@ -936,6 +1030,31 @@ describe('security', () => {
       await turnOn?.props.onPress();
     });
     expect(mockWallet.setFaceUnlock).toHaveBeenCalledWith(true, 'correct horse');
+  });
+
+  it('turns erase-after-ten on only after a warning is accepted', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Alert } = require('react-native') as typeof import('react-native');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const tree = render(Security as React.ComponentType);
+    await act(async () => {});
+    act(() => {
+      tree.root
+        .findByProps({ accessibilityLabel: 'Erase the wallet after 10 wrong passcodes' })
+        .props.onValueChange(true);
+    });
+    // Nothing is switched on by the toggle alone.
+    expect(mockWallet.setAutoWipe).not.toHaveBeenCalled();
+    const [title, message, buttons] = alert.mock.calls[0] as [
+      string,
+      string,
+      { text: string; onPress?: () => void }[],
+    ];
+    expect(title).toMatch(/10 wrong passcodes/);
+    expect(message).toMatch(/recovery phrase/);
+    act(() => buttons.find((button) => button.text === 'Turn on')?.onPress?.());
+    expect(mockWallet.setAutoWipe).toHaveBeenCalledWith(true);
+    alert.mockRestore();
   });
 
   it('turns Face ID off without asking for anything', async () => {

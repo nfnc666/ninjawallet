@@ -16,9 +16,11 @@ import {
   hasWallet,
   readWalletMeta,
   saveWallet,
+  setAutoWipe as storeAutoWipe,
   setQuickUnlock,
   unlockWallet,
   unlockWithBiometrics,
+  WalletWipedError,
   type SaveOptions,
 } from './keystore';
 import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from './currency';
@@ -26,6 +28,7 @@ import { DEFAULT_NETWORK_ID, NETWORKS, type NetworkConfig, type NetworkId } from
 
 const NETWORK_PREF_KEY = 'ninjawallet.network.v1';
 const CURRENCY_PREF_KEY = 'ninjawallet.currency.v1';
+const HIDE_PREF_KEY = 'ninjawallet.hidebalances.v1';
 
 /** Lock the wallet after this long in the background. */
 const AUTO_LOCK_MS = 2 * 60 * 1000;
@@ -38,6 +41,8 @@ interface WalletState {
   network: NetworkConfig;
   /** Display currency for prices. A view setting; it never affects a key. */
   currency: CurrencyCode;
+  /** Balances are shown as dots, for using the app where others can see the screen. */
+  hideBalances: boolean;
   /** Why `status` is 'error'. Null in every other state. */
   storageError: string | null;
   /**
@@ -47,6 +52,8 @@ interface WalletState {
   biometricGate: boolean | null;
   /** True when the unlock screen can offer Face ID right now. */
   faceUnlock: boolean;
+  /** Whether the wallet erases itself after ten wrong passcodes. */
+  autoWipe: boolean;
 }
 
 interface WalletActions {
@@ -64,11 +71,15 @@ interface WalletActions {
   unlockWithFace: () => Promise<void>;
   /** Turns Face ID unlock on (needs the passcode) or off. Resolves with the new state. */
   setFaceUnlock: (enabled: boolean, passcode?: string) => Promise<boolean>;
+  setAutoWipe: (enabled: boolean) => Promise<void>;
+  /** Tell the session the wallet erased itself (a tenth wrong passcode elsewhere). */
+  walletWiped: () => void;
   lock: () => void;
   /** Wipes the wallet from the device. */
   forgetWallet: () => Promise<void>;
   setNetwork: (id: NetworkId) => Promise<void>;
   setCurrency: (code: CurrencyCode) => Promise<void>;
+  setHideBalances: (hidden: boolean) => Promise<void>;
   /** Re-reads secure storage after an 'error' state. */
   retryLoad: () => void;
   /**
@@ -91,6 +102,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [storageError, setStorageError] = useState<string | null>(null);
   const [biometricGate, setBiometricGate] = useState<boolean | null>(null);
   const [faceUnlock, setFaceUnlockState] = useState(false);
+  const [hideBalances, setHideBalancesState] = useState(false);
+  const [autoWipe, setAutoWipeState] = useState(false);
   const [loadNonce, setLoadNonce] = useState(0);
 
   // The phrase lives in a ref, not state: it must never be a render input, so
@@ -103,16 +116,18 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const [exists, meta, savedNetwork, savedCurrency] = await Promise.all([
+        const [exists, meta, savedNetwork, savedCurrency, savedHide] = await Promise.all([
           hasWallet(),
           readWalletMeta(),
           SecureStore.getItemAsync(NETWORK_PREF_KEY),
           SecureStore.getItemAsync(CURRENCY_PREF_KEY),
+          SecureStore.getItemAsync(HIDE_PREF_KEY),
         ]);
         if (cancelled) return;
 
         setBiometricGate(meta?.biometricGate ?? null);
         setFaceUnlockState(meta?.quickUnlock === true);
+        setAutoWipeState(meta?.autoWipe === true);
 
         if (savedNetwork !== null && savedNetwork in NETWORKS) {
           setNetworkId(savedNetwork as NetworkId);
@@ -120,6 +135,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         if (savedCurrency !== null && isCurrencyCode(savedCurrency)) {
           setCurrencyState(savedCurrency);
         }
+        setHideBalancesState(savedHide === '1');
         setStorageError(null);
         setStatus(exists ? 'locked' : 'no-wallet');
       } catch (caught) {
@@ -173,8 +189,27 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  /** The wallet erased itself: the session has to forget it too. */
+  const afterWipe = useCallback(() => {
+    phraseRef.current = null;
+    setAddresses(null);
+    setBiometricGate(null);
+    setFaceUnlockState(false);
+    setAutoWipeState(false);
+    setNetworkId(DEFAULT_NETWORK_ID);
+    SecureStore.deleteItemAsync(NETWORK_PREF_KEY).catch(() => undefined);
+    setStatus('no-wallet');
+  }, []);
+
   const unlock = useCallback(async (passcode: string) => {
-    const { phrase, addresses: derived } = await unlockWallet(passcode);
+    let unlocked;
+    try {
+      unlocked = await unlockWallet(passcode);
+    } catch (caught) {
+      if (caught instanceof WalletWipedError) afterWipe();
+      throw caught;
+    }
+    const { phrase, addresses: derived } = unlocked;
     phraseRef.current = phrase;
     setAddresses(derived);
     setStatus('unlocked');
@@ -184,7 +219,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       setBiometricGate(meta.biometricGate);
       setFaceUnlockState(meta.quickUnlock);
     }
-  }, []);
+  }, [afterWipe]);
 
   const unlockWithFace = useCallback(async () => {
     const { phrase, addresses: derived } = await unlockWithBiometrics();
@@ -194,11 +229,17 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setFaceUnlock = useCallback(async (enabled: boolean, passcode?: string) => {
-    const on = await setQuickUnlock(enabled, passcode);
+    let on;
+    try {
+      on = await setQuickUnlock(enabled, passcode);
+    } catch (caught) {
+      if (caught instanceof WalletWipedError) afterWipe();
+      throw caught;
+    }
     setBiometricGate(on);
     setFaceUnlockState(on);
     return on;
-  }, []);
+  }, [afterWipe]);
 
   const forgetWallet = useCallback(async () => {
     await deleteStoredWallet();
@@ -206,6 +247,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setAddresses(null);
     setBiometricGate(null);
     setFaceUnlockState(false);
+    setAutoWipeState(false);
     // Back to the testnet default. A wallet created after an erase must not
     // inherit mainnet from the one before it: the app ships on a testnet on
     // purpose, and that has to hold for every new wallet, not only the first.
@@ -228,6 +270,16 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await SecureStore.setItemAsync(CURRENCY_PREF_KEY, code).catch(() => undefined);
   }, []);
 
+  const setAutoWipe = useCallback(async (enabled: boolean) => {
+    await storeAutoWipe(enabled);
+    setAutoWipeState(enabled);
+  }, []);
+
+  const setHideBalances = useCallback(async (hidden: boolean) => {
+    setHideBalancesState(hidden);
+    await SecureStore.setItemAsync(HIDE_PREF_KEY, hidden ? '1' : '0').catch(() => undefined);
+  }, []);
+
   const withPhrase = useCallback(async <T,>(fn: (phrase: string) => Promise<T>): Promise<T> => {
     const phrase = phraseRef.current;
     if (phrase === null) throw new Error('Wallet is locked.');
@@ -246,9 +298,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       addresses,
       network: NETWORKS[networkId],
       currency,
+      hideBalances,
       storageError,
       biometricGate,
       faceUnlock,
+      autoWipe,
+      setAutoWipe,
+      walletWiped: afterWipe,
       createWallet,
       unlock,
       unlockWithFace,
@@ -257,6 +313,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       forgetWallet,
       setNetwork,
       setCurrency,
+      setHideBalances,
       withPhrase,
       retryLoad,
     }),
@@ -265,9 +322,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       addresses,
       networkId,
       currency,
+      hideBalances,
       storageError,
       biometricGate,
       faceUnlock,
+      autoWipe,
+      setAutoWipe,
+      afterWipe,
       createWallet,
       unlock,
       unlockWithFace,
@@ -276,6 +337,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       forgetWallet,
       setNetwork,
       setCurrency,
+      setHideBalances,
       withPhrase,
       retryLoad,
     ],

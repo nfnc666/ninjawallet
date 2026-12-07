@@ -5,9 +5,15 @@ import { router } from 'expo-router';
 
 import { Button, NinjaWordmark, ScreenBackground, TextField } from '@/components';
 import { Pop, Rise, Shake } from '@/motion';
-import { LockedOutError, readLockout, WrongPasscodeError } from '@/wallet/keystore';
+import {
+  LockedOutError,
+  readLockout,
+  WalletWipedError,
+  WrongPasscodeError,
+} from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing } from '@/theme';
+import { hapticError } from '@/motion/haptics';
 
 /**
  * figma 249:2834 — the sign-in screen, reworked: this wallet has no account to
@@ -73,7 +79,18 @@ export default function Unlock() {
       await unlock(passcode);
       router.replace('/(wallet)');
     } catch (caught) {
+      if (caught instanceof WalletWipedError) {
+        // The tenth wrong passcode, with the owner's own setting on.
+        Alert.alert(
+          'Wallet erased',
+          'Too many wrong passcodes. This device no longer holds the wallet; it can be ' +
+            'restored with its recovery phrase.',
+        );
+        router.replace('/(onboarding)/welcome');
+        return;
+      }
       setRejections((count) => count + 1);
+      hapticError();
       setNow(Date.now());
       if (caught instanceof LockedOutError) setLockedUntil(caught.until);
       if (caught instanceof WrongPasscodeError) {
@@ -83,10 +100,14 @@ export default function Unlock() {
         caught instanceof LockedOutError
           ? null
           : caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
-          : caught instanceof Error
-            ? caught.message
-            : 'Could not unlock the wallet.',
+            ? caught.attemptsLeft === null
+              ? 'Wrong passcode.'
+              : `Wrong passcode. ${caught.attemptsLeft} ${
+                  caught.attemptsLeft === 1 ? 'attempt' : 'attempts'
+                } left before this wallet is erased.`
+            : caught instanceof Error
+              ? caught.message
+              : 'Could not unlock the wallet.',
       );
       setBusy(false);
     }

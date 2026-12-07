@@ -135,7 +135,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 493 tests, incl. BIP-39/44/84 vectors
+npm test           # 523 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -154,7 +154,10 @@ Store review and what only the account holder can fill in, and
 | Back up and verify the phrase | Real — reveal-on-tap, three-word quiz |
 | Restore from a phrase | Real — 12 or 24 words, checksum-validated |
 | Passcode encryption + keychain | Real — scrypt + AES via ethers keystore |
-| Biometric gate | Real — optional, falls back if unenrolled |
+| Face ID / fingerprint unlock | Real — a switch in Security; the passcode always works too |
+| Erase after 10 wrong passcodes | Real — optional, off by default, counts down on the unlock screen |
+| Hide balances, daily move | Real — eye on the balance card; the day's change only when every holding has one |
+| Haptic feedback | Real — taps, success and error |
 | Auto-lock | Real — clears the key after 2 min backgrounded, and closes every open screen |
 | App-switcher cover | Real — the app is covered whenever it is not in the foreground |
 | Motion | Real — entrances, press feedback, loading placeholders, chart draw-in; honours Reduce Motion |
@@ -283,6 +286,16 @@ Decisions worth knowing about before trusting this with anything:
   approval must name the AllowanceHolder address written into the code; a
   quote naming any other contract is refused, even if it comes from the
   configured endpoint.
+- **Face ID unlocks, the passcode always works.** With Face ID on, the
+  passcode is kept in the keychain behind the system's biometric check and
+  handed over only after it passes. The keystore itself is never behind
+  biometrics, so a changed fingerprint cannot lock the owner out. This trades
+  a second factor for convenience, as other wallets do; it is off unless
+  switched on, and switching it on needs the passcode.
+- **Optional: erase after ten wrong passcodes.** Off by default. When on, the
+  tenth wrong passcode in a row erases the wallet from the device; the unlock
+  screen counts the remaining attempts down. The funds remain recoverable
+  with the recovery phrase, and only with it.
 - **The recovery phrase cannot be recorded.** While it is on screen, screen
   recording and mirroring of the app are blocked, and a screenshot triggers
   an immediate warning to delete it.
