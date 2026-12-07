@@ -63,3 +63,14 @@ environment variables for the production build. The quote then shows a
 mention the fee in the App Store description and the terms, and check with a
 tax adviser how this income is treated where you live. Plain sends carry no
 app fee; only the network fee applies.
+
+## Ready-made material
+
+- `docs/app-store-listing.md` – draft name, description, keywords, review notes.
+- `docs/store-screenshots/` – six screenshots at 1320 × 2868 (iPhone 6.9"),
+  rendered from the app's own code with sample balances. They have no status
+  bar; replace them with captures from a real iPhone if you prefer.
+- `docs/site/privacy.html` and `docs/site/support.html` – pages to host
+  anywhere public; their addresses are the privacy and support URLs. Put your
+  support email into `docs/support.md` first, then run
+  `node scripts/build-site.js`.
