@@ -24,14 +24,27 @@ const META_KEY = 'ninjawallet.meta.v1';
  * the keychain, not in memory, so killing the app does not reset the count.
  */
 const THROTTLE_KEY = 'ninjawallet.unlock.v1';
+/**
+ * The passcode, stored behind the device's biometric check, so Face ID or a
+ * fingerprint can unlock the wallet without typing it. The system only hands
+ * it over after a successful check, and iOS discards it when the enrolled
+ * biometrics change. Present only when the owner switched this on.
+ */
+const QUICK_UNLOCK_KEY = 'ninjawallet.quickunlock.v1';
 
 export interface WalletMeta {
   /**
-   * Whether the keystore was actually written behind a biometric check. This
-   * records what happened, not what was asked for: the request can fail, and
-   * the security screen must not claim a gate that is not there.
+   * Whether Face ID / fingerprint unlock is really set up. This records what
+   * happened, not what was asked for: the request can fail, and the security
+   * screen must not claim something that is not there.
    */
   biometricGate: boolean;
+  /**
+   * False on a wallet saved by an older build, where biometrics guarded the
+   * keystore itself and the passcode was still typed every time. Such a
+   * wallet is moved to quick unlock after its next passcode unlock.
+   */
+  quickUnlock: boolean;
 }
 
 /**
@@ -78,12 +91,15 @@ export async function readWalletMeta(): Promise<WalletMeta | null> {
   const raw = await SecureStore.getItemAsync(META_KEY);
   if (raw === null) return null;
   try {
-    const parsed = JSON.parse(raw) as { biometricGate?: unknown } | null;
-    return { biometricGate: parsed?.biometricGate === true };
+    const parsed = JSON.parse(raw) as { biometricGate?: unknown; quickUnlock?: unknown } | null;
+    return {
+      biometricGate: parsed?.biometricGate === true,
+      quickUnlock: parsed?.quickUnlock === true,
+    };
   } catch {
     // Unreadable metadata still means a wallet was saved; assume no gate, the
     // claim that cannot overstate the protection.
-    return { biometricGate: false };
+    return { biometricGate: false, quickUnlock: false };
   }
 }
 
@@ -102,8 +118,8 @@ export interface SavedWallet {
 
 export interface SaveOptions {
   /**
-   * Gate reads behind device biometrics / passcode. Requires the device to
-   * actually have them enrolled, so callers should fall back when this throws.
+   * Set up Face ID / fingerprint unlock. Needs biometrics enrolled on the
+   * device; when that fails the wallet is still saved, passcode-only.
    */
   requireAuthentication?: boolean;
   /** Progress callback for the scrypt run, 0…1. */
@@ -142,33 +158,106 @@ export async function saveWallet(
     { scrypt: { N: SCRYPT_N }, progressCallback: options.onProgress },
   );
 
-  // The biometric gate is best-effort: enrolment can change between the check
-  // and the write, and some builds cannot use it at all. Falling back keeps
-  // the wallet creatable; recording the outcome keeps the app honest about it.
-  let biometricGate = options.requireAuthentication ?? false;
-  if (biometricGate) {
-    try {
-      await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
-        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-        requireAuthentication: true,
-      });
-    } catch {
-      biometricGate = false;
-    }
-  }
-  if (!biometricGate) {
-    await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
-      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-      requireAuthentication: false,
-    });
-  }
+  // The keystore itself is never behind biometrics: the passcode always
+  // opens it, so a changed fingerprint or a broken sensor cannot lock the
+  // owner out of their own wallet.
+  await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    requireAuthentication: false,
+  });
 
-  const meta: WalletMeta = { biometricGate };
+  // Quick unlock is best-effort: enrolment can change between the check and
+  // the write, and some builds cannot use it at all. Recording the outcome
+  // keeps the app honest about it.
+  await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY).catch(() => undefined);
+  const biometricGate =
+    options.requireAuthentication === true ? await storeQuickUnlock(passcode) : false;
+  await writeMeta({ biometricGate, quickUnlock: biometricGate });
+
+  return { addresses: deriveAddresses(normalized), biometricGate };
+}
+
+async function writeMeta(meta: WalletMeta): Promise<void> {
   await SecureStore.setItemAsync(META_KEY, JSON.stringify(meta), {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
+}
 
-  return { addresses: deriveAddresses(normalized), biometricGate };
+/** Puts the passcode behind the biometric check. False when the device refuses. */
+async function storeQuickUnlock(passcode: string): Promise<boolean> {
+  try {
+    await SecureStore.setItemAsync(QUICK_UNLOCK_KEY, passcode, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      requireAuthentication: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Thrown when Face ID unlock is not set up, was cancelled, or was invalidated. */
+export class QuickUnlockUnavailableError extends Error {
+  constructor() {
+    super('Face ID unlock is not available. Enter your passcode.');
+    this.name = 'QuickUnlockUnavailableError';
+  }
+}
+
+/**
+ * Unlocks with Face ID / fingerprint: the system checks the biometric, hands
+ * back the stored passcode, and the normal unlock runs with it — the same
+ * path, the same wrong-passcode accounting.
+ */
+export async function unlockWithBiometrics(
+  now: () => number = Date.now,
+): Promise<UnlockedWallet> {
+  let passcode: string | null;
+  try {
+    passcode = await SecureStore.getItemAsync(QUICK_UNLOCK_KEY, {
+      requireAuthentication: true,
+      authenticationPrompt: 'Unlock Ninja Wallet',
+    });
+  } catch {
+    // Cancelled, failed, or the enrolled biometrics changed.
+    throw new QuickUnlockUnavailableError();
+  }
+  if (passcode === null) throw new QuickUnlockUnavailableError();
+  return unlockWallet(passcode, undefined, now);
+}
+
+/**
+ * Switches Face ID unlock on or off. Turning it on needs the passcode, which
+ * is verified first: a wrong one must never be stored as the key to the
+ * wallet. Returns whether it is on afterwards.
+ */
+export async function setQuickUnlock(enabled: boolean, passcode?: string): Promise<boolean> {
+  if (!enabled) {
+    await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY);
+    await writeMeta({ biometricGate: false, quickUnlock: false });
+    return false;
+  }
+  if (passcode === undefined) throw new Error('The passcode is needed to turn this on.');
+  await unlockWallet(passcode);
+  const stored = await storeQuickUnlock(passcode);
+  await writeMeta({ biometricGate: stored, quickUnlock: stored });
+  return stored;
+}
+
+/**
+ * A wallet from an older build kept its keystore behind the biometric check
+ * and still asked for the passcode. After a passcode unlock it is moved to
+ * quick unlock, which is what its owner asked for when switching Face ID on.
+ */
+async function migrateLegacyGate(json: string, passcode: string): Promise<void> {
+  const meta = await readWalletMeta();
+  if (meta === null || !meta.biometricGate || meta.quickUnlock) return;
+  await SecureStore.setItemAsync(KEYSTORE_KEY, json, {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    requireAuthentication: false,
+  });
+  const stored = await storeQuickUnlock(passcode);
+  await writeMeta({ biometricGate: stored, quickUnlock: stored });
 }
 
 /** Wrong passcodes allowed before attempts are spaced out. */
@@ -283,6 +372,7 @@ async function tryUnlock(
     throw error;
   }
   await SecureStore.deleteItemAsync(THROTTLE_KEY).catch(() => undefined);
+  await migrateLegacyGate(json, passcode).catch(() => undefined);
 
   // decryptKeystoreJson hands back a KeystoreAccount, which carries the
   // mnemonic as entropy rather than words — rebuild the phrase from it.
@@ -305,6 +395,7 @@ export async function deleteWallet(): Promise<void> {
   await SecureStore.deleteItemAsync(KEYSTORE_KEY);
   await SecureStore.deleteItemAsync(META_KEY);
   await SecureStore.deleteItemAsync(THROTTLE_KEY);
+  await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY);
 }
 
 function assertPasscode(passcode: string): void {

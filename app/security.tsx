@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -28,7 +28,11 @@ import { useSecretOnScreen } from '@/security/useSecretOnScreen';
  * without it, would be a false statement about the wallet's protection.
  */
 export default function Security() {
-  const { biometricGate, lock } = useWallet();
+  const { biometricGate, lock, setFaceUnlock } = useWallet();
+  const [faceAsking, setFaceAsking] = useState(false);
+  const [facePasscode, setFacePasscode] = useState('');
+  const [faceError, setFaceError] = useState<string | null>(null);
+  const [faceBusy, setFaceBusy] = useState(false);
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsEnrolled, setBiometricsEnrolled] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -52,6 +56,46 @@ export default function Security() {
       cancelled = true;
     };
   }, []);
+
+  const faceOn = biometricGate === true;
+  const canUseFace = biometricsAvailable && biometricsEnrolled;
+
+  const toggleFace = async (next: boolean) => {
+    setFaceError(null);
+    if (next) {
+      // Turning it on stores the passcode behind the biometric check, so the
+      // passcode has to be proven first.
+      setFaceAsking(true);
+      return;
+    }
+    setFaceAsking(false);
+    setFacePasscode('');
+    await setFaceUnlock(false).catch(() => undefined);
+  };
+
+  const confirmFace = async () => {
+    setFaceBusy(true);
+    setFaceError(null);
+    try {
+      const on = await setFaceUnlock(true, facePasscode);
+      if (on) {
+        setFaceAsking(false);
+        setFacePasscode('');
+      } else {
+        setFaceError('This device would not store it behind Face ID. It stays off.');
+      }
+    } catch (caught) {
+      setFaceError(
+        caught instanceof WrongPasscodeError
+          ? 'Wrong passcode.'
+          : caught instanceof LockedOutError
+            ? 'Too many wrong passcodes. Try again later.'
+            : 'Could not turn it on.',
+      );
+    } finally {
+      setFaceBusy(false);
+    }
+  };
 
   const reveal = async () => {
     setError(null);
@@ -145,20 +189,49 @@ export default function Security() {
           state="on"
         />
 
-        <FactRow
-          icon="finger-print"
-          title="Face ID / fingerprint"
-          body={
-            biometricGate === true
-              ? 'On. Needed before the key can be read.'
-              : biometricGate === false
-                ? !biometricsAvailable || !biometricsEnrolled
-                  ? 'Off. Not set up on this device.'
-                  : 'Off. To turn it on, restore the wallet from your phrase.'
-                : 'Off. Your passcode protects the key.'
-          }
-          state={biometricGate === true ? 'on' : 'off'}
-        />
+        <Card style={styles.row}>
+          <View style={styles.rowHead}>
+            <Ionicons name="finger-print" size={20} color={colors.textMuted} />
+            <Text style={styles.rowTitle}>Face ID / fingerprint</Text>
+            <Switch
+              accessibilityLabel="Unlock with Face ID or fingerprint"
+              value={faceOn || faceAsking}
+              disabled={!canUseFace || faceBusy}
+              onValueChange={toggleFace}
+              trackColor={{ true: colors.gradient[0], false: colors.surfacePressed }}
+              thumbColor={colors.text}
+            />
+          </View>
+          <Text style={styles.rowBody}>
+            {!canUseFace
+              ? 'Not set up on this device. Add it in the system settings first.'
+              : faceOn
+                ? 'On. Unlocks the wallet without typing; your passcode still works.'
+                : 'Off. Turn on to unlock without typing your passcode.'}
+          </Text>
+          {faceAsking ? (
+            <View style={styles.faceForm}>
+              <TextField
+                value={facePasscode}
+                onChangeText={(text) => {
+                  setFacePasscode(text);
+                  setFaceError(null);
+                }}
+                secureTextEntry
+                autoCapitalize="none"
+                placeholder="Passcode"
+                icon="lock-closed-outline"
+                error={faceError ?? undefined}
+              />
+              <Button
+                label="Turn on"
+                loading={faceBusy}
+                disabled={facePasscode.length === 0}
+                onPress={confirmFace}
+              />
+            </View>
+          ) : null}
+        </Card>
 
         <FactRow
           icon="git-branch"
@@ -218,6 +291,7 @@ function FactRow({
 
 const styles = StyleSheet.create({
   body: { gap: spacing.md, paddingBottom: spacing.xxxl },
+  faceForm: { gap: spacing.md, marginTop: spacing.md },
   backupCard: { gap: spacing.md, padding: spacing.xl, borderRadius: radius.sheet },
   backupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   backupTitle: { ...typography.body, color: colors.text, flex: 1 },

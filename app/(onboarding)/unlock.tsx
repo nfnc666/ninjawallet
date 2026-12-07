@@ -1,19 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { Button, NinjaWordmark, ScreenBackground, TextField } from '@/components';
 import { Pop, Rise, Shake } from '@/motion';
 import { LockedOutError, readLockout, WrongPasscodeError } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
-import { spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
 
 /**
  * figma 249:2834 — the sign-in screen, reworked: this wallet has no account to
  * sign into, so the same layout unlocks the local keystore instead.
  */
 export default function Unlock() {
-  const { unlock, forgetWallet } = useWallet();
+  const { unlock, unlockWithFace, faceUnlock, forgetWallet } = useWallet();
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,30 @@ export default function Unlock() {
   }, [lockedUntil]);
 
   const waiting = lockedUntil !== null && lockedUntil > now;
+
+  const handleFace = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await unlockWithFace();
+      router.replace('/(wallet)');
+    } catch {
+      // Cancelled or failed: nothing is wrong, the passcode field is right there.
+      setBusy(false);
+    }
+  }, [unlockWithFace]);
+
+  // Ask for the face once, on arrival — as the lock screen of the phone does.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!faceUnlock || asked.current) return;
+    asked.current = true;
+    readLockout()
+      .then((until) => {
+        if (until === null) return handleFace();
+      })
+      .catch(() => undefined);
+  }, [faceUnlock, handleFace]);
 
   const handleUnlock = async () => {
     if (waiting || busy) return;
@@ -108,7 +133,7 @@ export default function Unlock() {
               secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
-              autoFocus
+              autoFocus={!faceUnlock}
               textContentType="password"
               placeholder="Enter your passcode"
               onSubmitEditing={handleUnlock}
@@ -127,6 +152,15 @@ export default function Unlock() {
             disabled={passcode.length === 0 || waiting}
             onPress={handleUnlock}
           />
+          {faceUnlock ? (
+            <Button
+              label="Unlock with Face ID"
+              variant="ghost"
+              disabled={busy || waiting}
+              leading={<Ionicons name="scan-outline" size={20} color={colors.text} />}
+              onPress={handleFace}
+            />
+          ) : null}
         </Rise>
       </KeyboardAvoidingView>
 

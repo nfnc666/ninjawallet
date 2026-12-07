@@ -16,7 +16,9 @@ import {
   hasWallet,
   readWalletMeta,
   saveWallet,
+  setQuickUnlock,
   unlockWallet,
+  unlockWithBiometrics,
   type SaveOptions,
 } from './keystore';
 import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from './currency';
@@ -39,10 +41,12 @@ interface WalletState {
   /** Why `status` is 'error'. Null in every other state. */
   storageError: string | null;
   /**
-   * Whether the stored key really sits behind a biometric check. Null when
-   * that was never recorded, which is not the same as "off".
+   * Whether Face ID / fingerprint unlock is really set up. Null when that
+   * was never recorded, which is not the same as "off".
    */
   biometricGate: boolean | null;
+  /** True when the unlock screen can offer Face ID right now. */
+  faceUnlock: boolean;
 }
 
 interface WalletActions {
@@ -56,6 +60,10 @@ interface WalletActions {
     options?: SaveOptions,
   ) => Promise<{ biometricGate: boolean }>;
   unlock: (passcode: string) => Promise<void>;
+  /** Unlocks after the system's biometric check, without the passcode. */
+  unlockWithFace: () => Promise<void>;
+  /** Turns Face ID unlock on (needs the passcode) or off. Resolves with the new state. */
+  setFaceUnlock: (enabled: boolean, passcode?: string) => Promise<boolean>;
   lock: () => void;
   /** Wipes the wallet from the device. */
   forgetWallet: () => Promise<void>;
@@ -82,6 +90,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [currency, setCurrencyState] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [biometricGate, setBiometricGate] = useState<boolean | null>(null);
+  const [faceUnlock, setFaceUnlockState] = useState(false);
   const [loadNonce, setLoadNonce] = useState(0);
 
   // The phrase lives in a ref, not state: it must never be a render input, so
@@ -103,6 +112,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
 
         setBiometricGate(meta?.biometricGate ?? null);
+        setFaceUnlockState(meta?.quickUnlock === true);
 
         if (savedNetwork !== null && savedNetwork in NETWORKS) {
           setNetworkId(savedNetwork as NetworkId);
@@ -156,6 +166,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       phraseRef.current = phrase;
       setAddresses(saved.addresses);
       setBiometricGate(saved.biometricGate);
+      setFaceUnlockState(saved.biometricGate);
       setStatus('unlocked');
       return { biometricGate: saved.biometricGate };
     },
@@ -167,6 +178,26 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     phraseRef.current = phrase;
     setAddresses(derived);
     setStatus('unlocked');
+    // A wallet from an older build is moved to Face ID unlock by this.
+    const meta = await readWalletMeta().catch(() => null);
+    if (meta !== null) {
+      setBiometricGate(meta.biometricGate);
+      setFaceUnlockState(meta.quickUnlock);
+    }
+  }, []);
+
+  const unlockWithFace = useCallback(async () => {
+    const { phrase, addresses: derived } = await unlockWithBiometrics();
+    phraseRef.current = phrase;
+    setAddresses(derived);
+    setStatus('unlocked');
+  }, []);
+
+  const setFaceUnlock = useCallback(async (enabled: boolean, passcode?: string) => {
+    const on = await setQuickUnlock(enabled, passcode);
+    setBiometricGate(on);
+    setFaceUnlockState(on);
+    return on;
   }, []);
 
   const forgetWallet = useCallback(async () => {
@@ -174,6 +205,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     phraseRef.current = null;
     setAddresses(null);
     setBiometricGate(null);
+    setFaceUnlockState(false);
     // Back to the testnet default. A wallet created after an erase must not
     // inherit mainnet from the one before it: the app ships on a testnet on
     // purpose, and that has to hold for every new wallet, not only the first.
@@ -216,8 +248,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       currency,
       storageError,
       biometricGate,
+      faceUnlock,
       createWallet,
       unlock,
+      unlockWithFace,
+      setFaceUnlock,
       lock,
       forgetWallet,
       setNetwork,
@@ -232,8 +267,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       currency,
       storageError,
       biometricGate,
+      faceUnlock,
       createWallet,
       unlock,
+      unlockWithFace,
+      setFaceUnlock,
       lock,
       forgetWallet,
       setNetwork,

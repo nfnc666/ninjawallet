@@ -62,7 +62,7 @@ export default function SetPasscode() {
         // on is worse than one that never offered it.
         Alert.alert(
           'Face ID / fingerprint is not active',
-          'This device or app build would not store the key behind a biometric check, so the ' +
+          'This device or app build would not set up biometric unlock, so the ' +
             'wallet is protected by your passcode only. The Security screen shows the same.',
           [{ text: 'OK', onPress: () => router.replace('/(wallet)') }],
           { cancelable: false },
@@ -115,9 +115,9 @@ export default function SetPasscode() {
         {biometricsAvailable ? (
           <Card style={styles.biometrics}>
             <View style={styles.biometricsText}>
-              <Text style={styles.biometricsTitle}>Require Face ID / fingerprint</Text>
+              <Text style={styles.biometricsTitle}>Unlock with Face ID / fingerprint</Text>
               <Text style={styles.biometricsBody}>
-                Adds a device check before the encrypted key can be read at all.
+                Unlock without typing your passcode. The passcode always works too.
               </Text>
             </View>
             <Switch

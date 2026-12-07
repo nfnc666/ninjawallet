@@ -8,14 +8,19 @@ const mockStore = {
   options: new Map<string, { requireAuthentication?: boolean } | undefined>(),
   /** When true, a write that asks for biometrics is refused. */
   refuseBiometrics: false,
+  /** When true, a read that needs the biometric check fails, as a cancel does. */
+  faceFails: false,
   reads: [] as string[],
   deletes: [] as string[],
 };
 
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'whenUnlockedThisDeviceOnly',
-  getItemAsync: jest.fn(async (key: string) => {
+  getItemAsync: jest.fn(async (key: string, options?: { requireAuthentication?: boolean }) => {
     mockStore.reads.push(key);
+    if (options?.requireAuthentication === true && mockStore.faceFails) {
+      throw new Error('User canceled the authentication');
+    }
     return mockStore.items.get(key) ?? null;
   }),
   setItemAsync: jest.fn(
@@ -41,10 +46,13 @@ import {
   LockedOutError,
   lockoutAfter,
   NoWalletError,
+  QuickUnlockUnavailableError,
   readLockout,
   readWalletMeta,
   saveWallet,
+  setQuickUnlock,
   unlockWallet,
+  unlockWithBiometrics,
   WrongPasscodeError,
 } from '../keystore';
 /* eslint-enable import/first */
@@ -55,11 +63,13 @@ const PASSCODE = 'correct horse';
 const KEYSTORE = 'ninjawallet.keystore.v1';
 const META = 'ninjawallet.meta.v1';
 const THROTTLE = 'ninjawallet.unlock.v1';
+const QUICK = 'ninjawallet.quickunlock.v1';
 
 beforeEach(() => {
   mockStore.items.clear();
   mockStore.options.clear();
   mockStore.refuseBiometrics = false;
+  mockStore.faceFails = false;
   mockStore.reads = [];
   mockStore.deletes = [];
 });
@@ -120,26 +130,52 @@ describe('saving and unlocking', () => {
   });
 });
 
-describe('the biometric gate', () => {
-  it('stores the key behind biometrics when asked and able', async () => {
+describe('Face ID unlock', () => {
+  it('stores the passcode behind biometrics when asked and able', async () => {
     const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
     expect(saved.biometricGate).toBe(true);
-    expect(mockStore.options.get(KEYSTORE)?.requireAuthentication).toBe(true);
-    expect(await readWalletMeta()).toEqual({ biometricGate: true });
+    expect(mockStore.options.get(QUICK)?.requireAuthentication).toBe(true);
+    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true });
   });
 
-  it('records the truth when the gate could not be set', async () => {
-    // The wallet is still created, but nothing may claim it is gated.
+  it('never puts the keystore itself behind biometrics', async () => {
+    // A changed fingerprint or a broken sensor must not lock the owner out:
+    // the passcode always opens the wallet.
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect(mockStore.options.get(KEYSTORE)?.requireAuthentication).toBe(false);
+    mockStore.faceFails = true;
+    expect((await unlockWallet(PASSCODE)).phrase).toBe(PHRASE);
+  });
+
+  it('unlocks with the biometric check alone', async () => {
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect((await unlockWithBiometrics()).phrase).toBe(PHRASE);
+  });
+
+  it('refuses when the biometric check fails or is cancelled', async () => {
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    mockStore.faceFails = true;
+    await expect(unlockWithBiometrics()).rejects.toBeInstanceOf(QuickUnlockUnavailableError);
+  });
+
+  it('refuses when it was never switched on', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    expect(mockStore.items.has(QUICK)).toBe(false);
+    await expect(unlockWithBiometrics()).rejects.toBeInstanceOf(QuickUnlockUnavailableError);
+  });
+
+  it('records the truth when it could not be set up', async () => {
+    // The wallet is still created, but nothing may claim Face ID is on.
     mockStore.refuseBiometrics = true;
     const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
 
     expect(saved.biometricGate).toBe(false);
-    expect(mockStore.options.get(KEYSTORE)?.requireAuthentication).toBe(false);
-    expect(await readWalletMeta()).toEqual({ biometricGate: false });
+    expect(mockStore.items.has(QUICK)).toBe(false);
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
     expect((await unlockWallet(PASSCODE)).phrase).toBe(PHRASE);
   });
 
-  it('does not gate a wallet that did not ask for it', async () => {
+  it('does not set it up for a wallet that did not ask for it', async () => {
     const saved = await saveWallet(PHRASE, PASSCODE);
     expect(saved.biometricGate).toBe(false);
   });
@@ -149,10 +185,39 @@ describe('the biometric gate', () => {
     expect(mockStore.options.get(META)?.requireAuthentication).toBeUndefined();
   });
 
-  it('reads unparseable metadata as ungated, never as gated', async () => {
+  it('reads unparseable metadata as off, never as on', async () => {
     mockStore.items.set(META, '{{{');
-    expect(await readWalletMeta()).toEqual({ biometricGate: false });
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
   });
+
+  it('can be switched on later, only with the right passcode', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    await expect(setQuickUnlock(true, 'wrong passcode')).rejects.toBeInstanceOf(
+      WrongPasscodeError,
+    );
+    // A wrong passcode must never be stored as the key to the wallet.
+    expect(mockStore.items.has(QUICK)).toBe(false);
+
+    expect(await setQuickUnlock(true, PASSCODE)).toBe(true);
+    expect((await unlockWithBiometrics()).phrase).toBe(PHRASE);
+  }, 30_000);
+
+  it('can be switched off, which removes the stored passcode', async () => {
+    await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect(await setQuickUnlock(false)).toBe(false);
+    expect(mockStore.items.has(QUICK)).toBe(false);
+    expect(await readWalletMeta()).toEqual({ biometricGate: false, quickUnlock: false });
+    await expect(unlockWithBiometrics()).rejects.toBeInstanceOf(QuickUnlockUnavailableError);
+  });
+
+  it('moves a wallet from an older build to Face ID unlock after a passcode unlock', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    // As an older build left it: Face ID on, but guarding the keystore.
+    mockStore.items.set(META, JSON.stringify({ biometricGate: true }));
+    await unlockWallet(PASSCODE);
+    expect(await readWalletMeta()).toEqual({ biometricGate: true, quickUnlock: true });
+    expect((await unlockWithBiometrics()).phrase).toBe(PHRASE);
+  }, 30_000);
 });
 
 describe('hasWallet', () => {
@@ -190,7 +255,7 @@ describe('deleteWallet', () => {
     // never a key the app no longer knows it has.
     await saveWallet(PHRASE, PASSCODE);
     await deleteWallet();
-    expect(mockStore.deletes).toEqual([KEYSTORE, META, THROTTLE]);
+    expect(mockStore.deletes.slice(-4)).toEqual([KEYSTORE, META, THROTTLE, QUICK]);
   });
 });
 

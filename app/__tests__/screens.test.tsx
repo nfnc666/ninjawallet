@@ -31,6 +31,10 @@ const mockWallet = {
   forgetWallet: jest.fn(),
   setNetwork: jest.fn(),
   unlock: jest.fn(),
+  unlockWithFace: jest.fn(),
+  setFaceUnlock: jest.fn(),
+  faceUnlock: false,
+  biometricGate: false as boolean | null,
   createWallet: jest.fn(),
   retryLoad: jest.fn(),
   network: NETWORKS.sepolia,
@@ -723,6 +727,44 @@ describe('unlock', () => {
 
   afterEach(() => {
     mockLockout.until = null;
+    mockWallet.faceUnlock = false;
+  });
+
+  it('asks for the face once on arrival when Face ID unlock is on', async () => {
+    mockWallet.faceUnlock = true;
+    mockWallet.unlockWithFace.mockResolvedValue(undefined);
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    await act(async () => {});
+    expect(mockWallet.unlockWithFace).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(wallet)');
+    expect(textOf(tree.root)).toContain('Unlock with Face ID');
+  });
+
+  it('leaves the passcode field usable when the face check is cancelled', async () => {
+    mockWallet.faceUnlock = true;
+    mockWallet.unlockWithFace.mockRejectedValue(new Error('cancelled'));
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    await act(async () => {});
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(textOf(tree.root)).not.toMatch(/wrong|error/i);
+  });
+
+  it('does not ask for the face while a wrong-passcode wait runs', async () => {
+    mockWallet.faceUnlock = true;
+    mockLockout.until = Date.now() + 29_000;
+    render(Unlock as React.ComponentType);
+    await act(async () => {});
+    await act(async () => {});
+    expect(mockWallet.unlockWithFace).not.toHaveBeenCalled();
+  });
+
+  it('offers no Face ID when it is not set up', async () => {
+    const tree = render(Unlock as React.ComponentType);
+    await act(async () => {});
+    expect(textOf(tree.root)).not.toContain('Unlock with Face ID');
+    expect(mockWallet.unlockWithFace).not.toHaveBeenCalled();
   });
 
   it('refuses to try a passcode while the wait runs, and counts it down', async () => {
@@ -869,5 +911,44 @@ describe('security', () => {
     )[0];
     act(() => lockNow?.props.onPress());
     expect(mockWallet.lock).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns Face ID on only after the passcode is entered', async () => {
+    mockWallet.setFaceUnlock.mockResolvedValue(true);
+    const tree = render(Security as React.ComponentType);
+    await act(async () => {});
+    const toggle = tree.root.findByProps({
+      accessibilityLabel: 'Unlock with Face ID or fingerprint',
+    });
+    await act(async () => {
+      await toggle.props.onValueChange(true);
+    });
+    // Flipping the switch alone stores nothing.
+    expect(mockWallet.setFaceUnlock).not.toHaveBeenCalled();
+
+    act(() => {
+      tree.root.findByProps({ placeholder: 'Passcode' }).props.onChangeText('correct horse');
+    });
+    const turnOn = tree.root.findAll(
+      (node) => node.props.label === 'Turn on' && typeof node.props.onPress === 'function',
+    )[0];
+    await act(async () => {
+      await turnOn?.props.onPress();
+    });
+    expect(mockWallet.setFaceUnlock).toHaveBeenCalledWith(true, 'correct horse');
+  });
+
+  it('turns Face ID off without asking for anything', async () => {
+    mockWallet.biometricGate = true;
+    mockWallet.setFaceUnlock.mockResolvedValue(false);
+    const tree = render(Security as React.ComponentType);
+    await act(async () => {});
+    await act(async () => {
+      await tree.root
+        .findByProps({ accessibilityLabel: 'Unlock with Face ID or fingerprint' })
+        .props.onValueChange(false);
+    });
+    expect(mockWallet.setFaceUnlock).toHaveBeenCalledWith(false);
+    mockWallet.biometricGate = false;
   });
 });
