@@ -52,6 +52,11 @@ export async function getTokenBalances(
       balances[token.symbol] = result.value;
     }
   });
+  // Every call failing is the node failing, not a set of zero balances: say
+  // so, or the screens waiting on these numbers wait forever.
+  if (tokens.length > 0 && Object.keys(balances).length === 0) {
+    throw new Error('Token balances could not be read. Check your connection and try again.');
+  }
   return balances;
 }
 

@@ -138,3 +138,16 @@ describe('rejections', () => {
     expect(() => parsePaymentCode('hello world')).toThrow(/does not contain an address/i);
   });
 });
+
+describe('uppercase bitcoin codes', () => {
+  // Wallets often put BIP-21 in capitals, because an uppercase QR is smaller.
+  it('reads an all-caps BIP-21 address', () => {
+    expect(
+      parsePaymentCode('BITCOIN:BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4?amount=0.01'),
+    ).toMatchObject({ chain: 'bitcoin', address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', amount: '0.01' });
+  });
+
+  it('still refuses a mixed-case bech32 address', () => {
+    expect(() => parsePaymentCode('bitcoin:bc1QW508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4')).toThrow();
+  });
+});

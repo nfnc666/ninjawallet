@@ -41,7 +41,7 @@ export default function Unlock() {
   const waiting = lockedUntil !== null && lockedUntil > now;
 
   const handleUnlock = async () => {
-    if (waiting) return;
+    if (waiting || busy) return;
     setBusy(true);
     setError(null);
     try {

@@ -140,6 +140,13 @@ describe('planSweep', () => {
       feeRate: 10,
     });
     expect(plan.inputs).toHaveLength(1);
+    // And says so, because the key is not empty while it holds that coin.
+    expect(plan.leftBehind).toEqual({ count: 1, value: 500n });
+  });
+
+  it('reports nothing left behind when every coin is moved', () => {
+    const plan = planSweep({ inputs: [input(100_000, 'p2wpkh')], to: OURS, feeRate: 10 });
+    expect(plan.leftBehind).toEqual({ count: 0, value: 0n });
   });
 
   it('says so when nothing is worth moving', () => {

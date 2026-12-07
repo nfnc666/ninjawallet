@@ -59,10 +59,15 @@ export function buildRampUrl(params: {
     disableWalletAddressForm: 'true',
   });
   if (amount !== null && amount > 0) {
-    query.set(side === 'buy' ? 'fiatAmount' : 'cryptoAmount', String(amount));
+    query.set(side === 'buy' ? 'fiatAmount' : 'cryptoAmount', plainDecimal(amount));
   }
 
   return `${ONRAMP_URL}/?${query}`;
+}
+
+/** 1e-7 → "0.0000001": providers read plain decimals, not exponents. */
+function plainDecimal(value: number): string {
+  return value.toFixed(18).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 /** Longest amount accepted, in characters: far past any real purchase. */

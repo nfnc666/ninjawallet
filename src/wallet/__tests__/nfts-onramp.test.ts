@@ -125,6 +125,11 @@ describe('ramp amounts', () => {
     expect(sell).not.toContain('fiatAmount');
   });
 
+  it('passes a tiny amount as a plain decimal, never in exponent form', () => {
+    const url = buildRampUrl({ side: 'sell', network: NETWORKS.ethereum, address: OWNER, amount: 0.0000001 });
+    expect(url).toContain('cryptoAmount=0.0000001');
+  });
+
   it('leaves the amount to the provider when none was typed', () => {
     const url = buildRampUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER, amount: null });
     expect(url).not.toMatch(/Amount=/);

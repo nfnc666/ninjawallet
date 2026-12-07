@@ -234,10 +234,27 @@ export async function readLockout(now: number = Date.now()): Promise<number | nu
  * Decrypts the stored wallet. Throws {@link WrongPasscodeError} on a bad
  * passcode and {@link NoWalletError} when nothing is stored.
  */
-export async function unlockWallet(
+/**
+ * Attempts run one at a time. Each one checks the wait, spends ~0.3s in
+ * scrypt, then records a miss; run side by side, every attempt would pass the
+ * check before any miss was recorded and the wait would stop nothing.
+ */
+let attempts: Promise<unknown> = Promise.resolve();
+
+export function unlockWallet(
   passcode: string,
   onProgress?: (fraction: number) => void,
   now: () => number = Date.now,
+): Promise<UnlockedWallet> {
+  const run = attempts.then(() => tryUnlock(passcode, onProgress, now));
+  attempts = run.catch(() => undefined);
+  return run;
+}
+
+async function tryUnlock(
+  passcode: string,
+  onProgress: ((fraction: number) => void) | undefined,
+  now: () => number,
 ): Promise<UnlockedWallet> {
   const until = await readLockout(now());
   if (until !== null) throw new LockedOutError(until);

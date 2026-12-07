@@ -35,6 +35,15 @@ export class UnreadablePaymentCodeError extends Error {
 /** Bech32 mainnet/testnet P2WPKH or P2TR, plus base58 legacy. */
 const BITCOIN_ADDRESS = /^(bc1|tb1)[023456789acdefghjklmnpqrstuvwxyz]{6,87}$|^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;
 
+/**
+ * Bech32 is case-insensitive but never mixed-case, and QR codes often carry it
+ * in capitals because uppercase packs smaller. An all-caps bech32 address is
+ * lowered; a mixed-case one is left as it is, and so stays invalid.
+ */
+function normalizeBitcoinAddress(address: string): string {
+  return /^(BC1|TB1)[0-9A-Z]+$/.test(address) ? address.toLowerCase() : address;
+}
+
 function parseQuery(search: string): URLSearchParams {
   return new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
 }
@@ -103,8 +112,8 @@ export function parsePaymentCode(input: string): PaymentRequest {
   if (isAddress(raw)) {
     return { chain: 'evm', address: getAddress(raw), amount: null, chainId: null };
   }
-  if (BITCOIN_ADDRESS.test(raw)) {
-    return { chain: 'bitcoin', address: raw, amount: null, chainId: null };
+  if (BITCOIN_ADDRESS.test(normalizeBitcoinAddress(raw))) {
+    return { chain: 'bitcoin', address: normalizeBitcoinAddress(raw), amount: null, chainId: null };
   }
 
   throw new UnreadablePaymentCodeError('That QR code does not contain an address.');
@@ -156,7 +165,7 @@ function parseEip681(body: string): PaymentRequest {
 /** `bitcoin:bc1…?amount=0.5&label=…` */
 function parseBip21(body: string): PaymentRequest {
   const queryStart = body.indexOf('?');
-  const address = queryStart === -1 ? body : body.slice(0, queryStart);
+  const address = normalizeBitcoinAddress(queryStart === -1 ? body : body.slice(0, queryStart));
   const query = parseQuery(queryStart === -1 ? '' : body.slice(queryStart));
 
   if (!BITCOIN_ADDRESS.test(address)) {

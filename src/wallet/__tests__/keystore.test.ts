@@ -244,6 +244,19 @@ describe('wrong-passcode throttle', () => {
     expect(await readLockout(T0)).toBeNull();
   }, 30_000);
 
+  it('counts attempts made at the same time, one after another', async () => {
+    await saveWallet(PHRASE, PASSCODE);
+    const results = await Promise.allSettled(
+      Array.from({ length: FREE_ATTEMPTS + 2 }, () =>
+        unlockWallet('wrong passcode', undefined, () => T0),
+      ),
+    );
+    const lockedOut = results.filter(
+      (result) => result.status === 'rejected' && result.reason instanceof LockedOutError,
+    );
+    expect(lockedOut).toHaveLength(2);
+  }, 30_000);
+
   it('does not hand out fresh attempts for an unreadable record', async () => {
     await saveWallet(PHRASE, PASSCODE);
     mockStore.items.set(THROTTLE, 'not json');

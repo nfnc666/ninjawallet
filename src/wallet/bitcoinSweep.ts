@@ -52,6 +52,11 @@ export interface SweepPlan {
   amount: bigint;
   vsize: number;
   feeRate: number;
+  /**
+   * Coins worth less than the fee to spend them, left on the key. Their
+   * owner must be told: the key is not empty while these remain.
+   */
+  leftBehind: { count: number; value: bigint };
 }
 
 export class SweepKeyError extends Error {
@@ -187,7 +192,12 @@ export function planSweep(params: {
     );
   }
 
-  return { inputs: worthSpending, total, fee, amount, vsize, feeRate };
+  const dust = params.inputs.filter((input) => !worthSpending.includes(input));
+  const leftBehind = {
+    count: dust.length,
+    value: dust.reduce((sum, input) => sum + input.value, 0n),
+  };
+  return { inputs: worthSpending, total, fee, amount, vsize, feeRate, leftBehind };
 }
 
 /**

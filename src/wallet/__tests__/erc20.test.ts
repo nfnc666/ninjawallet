@@ -108,8 +108,15 @@ describe('reading balances', () => {
     // "We could not read this" and "you hold none of this" look identical on a
     // balance line and mean very different things.
     mockNode.failing = [USDC.address.toLowerCase()];
-    const balances = await getTokenBalances('ethereum', [USDC], FROM);
+    const balances = await getTokenBalances('ethereum', [USDC, ETH], FROM);
     expect(balances).not.toHaveProperty('USDC');
+    expect(balances).toHaveProperty('ETH');
+  });
+
+  it('reports an error when no balance at all could be read', async () => {
+    // Otherwise the screens waiting on these numbers show a loader forever.
+    mockNode.failing = [USDC.address.toLowerCase()];
+    await expect(getTokenBalances('ethereum', [USDC], FROM)).rejects.toThrow(/could not be read/);
   });
 
   it('keeps reading the other tokens when one fails', async () => {

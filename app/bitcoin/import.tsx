@@ -130,11 +130,15 @@ export default function ImportBitcoin() {
     if (text.trim() === '') return;
     setKey(text.trim());
     setError(null);
+    // A new key makes the reviewed plan another key's plan.
+    setStage('enter');
+    setPlan(null);
     // The clipboard is readable by other apps; do not leave a key in it.
     await Clipboard.setStringAsync('');
   };
 
   if (stage === 'sent' && txid !== null) {
+    const sweptAll = plan === null || plan.leftBehind.count === 0;
     return (
       <ScreenBackground>
         <ScreenHeader title="Add Bitcoin" showBack={false} />
@@ -144,8 +148,11 @@ export default function ImportBitcoin() {
           </Pop>
           <Text style={styles.doneTitle}>On its way</Text>
           <Text style={styles.doneBody}>
-            Everything on that key is moving to your wallet. Once it confirms, the old key holds
-            nothing, so it no longer matters who else has seen it.
+            {sweptAll
+              ? 'Everything on that key is moving to your wallet. Once it confirms, the old key ' +
+                'holds nothing, so it no longer matters who else has seen it.'
+              : 'The coins worth moving are on their way to your wallet. Some remain on the old ' +
+                'key, too small to move at this fee, so keep treating that key as secret.'}
           </Text>
           <Button
             label="View on explorer"
@@ -248,6 +255,13 @@ export default function ImportBitcoin() {
                 ))}
                 <Row label="Network fee" value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`} />
                 <Row label="Arrives in your wallet" value={btc(plan.amount)} strong />
+                {plan.leftBehind.count > 0 ? (
+                  <Text style={styles.reviewWarning}>
+                    {btc(plan.leftBehind.value)} in {plan.leftBehind.count}{' '}
+                    {plan.leftBehind.count === 1 ? 'coin stays' : 'coins stay'} on the key: each
+                    is worth less than the fee to move it. Anyone with the key can still take it.
+                  </Text>
+                ) : null}
                 {pending > 0n ? (
                   <Text style={styles.reviewNote}>
                     {btc(pending)} more is still unconfirmed and is not moved now. Import the key
@@ -381,6 +395,7 @@ const styles = StyleSheet.create({
   review: { gap: spacing.md, padding: spacing.lg },
   reviewTitle: { ...typography.body, color: colors.text },
   reviewNote: { ...typography.caption, color: colors.warning },
+  reviewWarning: { ...typography.caption, color: colors.negative },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.lg },
   rowLabel: { ...typography.bodySmall, color: colors.textMuted },
   rowValue: { ...typography.bodySmall, color: colors.text, textAlign: 'right', flexShrink: 1 },
