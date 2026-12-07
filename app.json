@@ -38,7 +38,15 @@
           "faceIDPermission": "Ninja Wallet uses Face ID to unlock your wallet."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ]
     ],
     "ios": {
       "supportsTablet": false,
