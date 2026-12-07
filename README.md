@@ -129,13 +129,15 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 | `EXPO_PUBLIC_HISTORY_API_URL` | Use your own Blockscout instance |
 | `EXPO_PUBLIC_BITCOIN_API_URL` | Use your own Esplora (mempool.space / Blockstream) instance |
 | `EXPO_PUBLIC_0X_API_KEY` | **Required for swapping** — nothing else needs a key |
+| `EXPO_PUBLIC_SWAP_FEE_RECIPIENT` / `EXPO_PUBLIC_SWAP_FEE_BPS` | Optional operator fee on swaps: your address and the share in basis points (1–100, i.e. at most 1%). Off unless both are valid; shown in the quote before signing |
+| `EXPO_PUBLIC_ARBITRUM_RPC_URL` / `…BASE…` / `…OPTIMISM…` / `…POLYGON…` | Use your own node on those networks |
 | `EXPO_PUBLIC_ONRAMP_URL` | Use a different fiat ramp provider |
 | `EXPO_PUBLIC_MARKETS_API_URL` | Use your own market-data endpoint |
 
 Checks:
 
 ```bash
-npm test           # 523 tests, incl. BIP-39/44/84 vectors
+npm test           # 537 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -169,7 +171,8 @@ Store review and what only the account holder can fill in, and
 | Bitcoin balance and history | Real — Esplora, keyless, one address |
 | Bitcoin send | Real — coin selection, chosen fee rate, P2WPKH signing by @scure/btc-signer, mainnet only |
 | Bitcoin private-key import | Real sweep — compressed WIF only; moves the coins into this wallet, never stores the key |
-| Swap | Real — 0x aggregator, needs an API key, mainnet only |
+| Swap | Real — 0x aggregator, needs an API key, real networks only; optional disclosed operator fee |
+| Networks | Ethereum, Arbitrum One, Base, Optimism, Polygon, Sepolia testnet — picker under Settings → Network |
 | Spot prices and portfolio total | Real — live feed, names what it could not price |
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |
 | Transaction history (coin and token) | Real — Blockscout, keyless |

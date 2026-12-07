@@ -26,6 +26,7 @@ const COIN_IDS: Record<string, string> = {
   USDT: 'tether',
   DAI: 'dai',
   WETH: 'weth',
+  POL: 'polygon-ecosystem-token',
 };
 
 /** Market identifier for an asset, or null when it does not trade. */
@@ -170,7 +171,10 @@ export function portfolioChange(
 
   for (const holding of holdings) {
     const price = prices[holding.symbol];
-    if (holding.amount === 0n || price === undefined) continue;
+    if (holding.amount === 0n) continue;
+    // A held asset with no price is missing from the total too; a day's move
+    // without it would be a figure for part of the wallet.
+    if (price === undefined) return null;
     const move = changes[holding.symbol];
     if (move === null || move === undefined || !Number.isFinite(move) || move <= -100) return null;
     const value = fiatValue(holding.amount, holding.decimals, price);

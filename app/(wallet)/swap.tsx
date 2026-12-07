@@ -285,6 +285,12 @@ function SwapForm() {
                 label="Worst case"
                 value={`−${slippagePercent(quote).toFixed(2)}% vs quote`}
               />
+              {quote.operatorFeeBps > 0 ? (
+                <QuoteRow
+                  label="Ninja Wallet fee"
+                  value={`${quote.operatorFeeBps / 100}% of what you receive, already included`}
+                />
+              ) : null}
               <Text style={styles.quoteNote}>
                 Only the minimum is guaranteed. Anything better is the route doing well, not a
                 promise.

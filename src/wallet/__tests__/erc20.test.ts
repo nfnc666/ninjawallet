@@ -261,3 +261,47 @@ describe('sendToken', () => {
     ).rejects.toThrow(/native coin/i);
   });
 });
+
+describe('the token table', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { getAddress } = require('ethers') as typeof import('ethers');
+  const { NETWORKS } = require('../networks') as typeof import('../networks');
+  const { isPriceable } = require('../prices') as typeof import('../prices');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const ids = Object.keys(NETWORKS) as (keyof typeof NETWORKS)[];
+
+  it('holds only checksum-valid contract addresses', () => {
+    // A mistyped address fails its checksum; a wrong contract would show a
+    // balance that is not the token's and send transfers to it.
+    for (const id of ids) {
+      for (const token of tokensForNetwork(id)) {
+        expect(getAddress(token.address)).toBe(token.address);
+      }
+    }
+  });
+
+  it('never lists the same symbol or contract twice on one network', () => {
+    for (const id of ids) {
+      const tokens = tokensForNetwork(id);
+      expect(new Set(tokens.map((token) => token.symbol)).size).toBe(tokens.length);
+      expect(new Set(tokens.map((token) => token.address.toLowerCase())).size).toBe(tokens.length);
+    }
+  });
+
+  it('lists the network\'s own coin first on every real network, and can price everything', () => {
+    for (const id of ids.filter((entry) => NETWORKS[entry].isMainnet)) {
+      const tokens = tokensForNetwork(id);
+      expect(tokens[0]?.symbol).toBe(NETWORKS[id].currencySymbol);
+      expect(tokens[0]?.address).toBe(NATIVE_TOKEN_ADDRESS);
+      for (const token of tokens) expect(isPriceable(token.symbol)).toBe(true);
+    }
+  });
+
+  it('gives the stablecoins six decimals and the rest eighteen, on every network', () => {
+    for (const id of ids) {
+      for (const token of tokensForNetwork(id)) {
+        expect(token.decimals).toBe(['USDC', 'USDT'].includes(token.symbol) ? 6 : 18);
+      }
+    }
+  });
+});

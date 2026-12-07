@@ -1,5 +1,5 @@
 import { formatAmount, formatCoin, parseAmount, parseCoin, shortenAddress, unitOf } from '../chain';
-import { NETWORKS } from '../networks';
+import { DEFAULT_NETWORK_ID, NETWORKS } from '../networks';
 
 const network = NETWORKS.sepolia;
 
@@ -76,10 +76,33 @@ describe('NETWORKS', () => {
     expect(NETWORKS.ethereum.explorerTxUrl('0xabc')).toContain('//etherscan.io');
   });
 
-  it('marks exactly one configured network as mainnet', () => {
-    const mainnets = Object.values(NETWORKS).filter((entry) => entry.isMainnet);
-    expect(mainnets).toHaveLength(1);
-    expect(mainnets[0]?.id).toBe('ethereum');
+  it('starts on the one test network, and every other network is real money', () => {
+    const testnets = Object.values(NETWORKS).filter((entry) => !entry.isMainnet);
+    expect(testnets.map((entry) => entry.id)).toEqual(['sepolia']);
+    expect(DEFAULT_NETWORK_ID).toBe('sepolia');
+  });
+
+  it('gives every network its own chain id, the registered one', () => {
+    // A wrong chain id signs a transaction for a different chain.
+    expect(
+      Object.fromEntries(Object.values(NETWORKS).map((entry) => [entry.id, entry.chainId])),
+    ).toEqual({
+      sepolia: 11155111,
+      ethereum: 1,
+      arbitrum: 42161,
+      base: 8453,
+      optimism: 10,
+      polygon: 137,
+    });
+  });
+
+  it('reaches every network over https and keys it by its own id', () => {
+    for (const [id, entry] of Object.entries(NETWORKS)) {
+      expect(entry.id).toBe(id);
+      expect(entry.rpcUrl).toMatch(/^https:\/\//);
+      expect(entry.historyApiUrl).toMatch(/^https:\/\//);
+      expect(entry.explorerTxUrl('0xabc')).toMatch(/^https:\/\/.+\/tx\/0xabc$/);
+    }
   });
 });
 

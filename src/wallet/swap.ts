@@ -1,4 +1,11 @@
-import { Contract, formatUnits, parseUnits, type TransactionResponse } from 'ethers';
+import {
+  Contract,
+  formatUnits,
+  getAddress,
+  isAddress,
+  parseUnits,
+  type TransactionResponse,
+} from 'ethers';
 
 import { getProvider } from './chain';
 import { ERC20_ABI } from './erc20';
@@ -46,6 +53,38 @@ export class SwapUnavailableError extends Error {
   }
 }
 
+/** Most the operator may take from a swap: 1%. A typo must not become 10%. */
+export const MAX_OPERATOR_FEE_BPS = 100;
+
+export interface OperatorFee {
+  /** Address the fee is paid to, on the chain the swap happens on. */
+  recipient: string;
+  /** Share of the trade in basis points (50 = 0.5%). */
+  bps: number;
+}
+
+/**
+ * The wallet operator's cut of a swap, when one is configured.
+ *
+ * Set EXPO_PUBLIC_SWAP_FEE_RECIPIENT and EXPO_PUBLIC_SWAP_FEE_BPS at build
+ * time. The aggregator takes the fee inside the trade and pays it to the
+ * recipient; nothing passes through a server. It is off unless both values
+ * are valid, and whenever it is on the quote shows it before anything is
+ * signed.
+ */
+export function readOperatorFee(recipient?: string, bps?: string): OperatorFee | null {
+  if (recipient === undefined || bps === undefined) return null;
+  const share = Number(bps);
+  if (!isAddress(recipient)) return null;
+  if (!Number.isInteger(share) || share <= 0 || share > MAX_OPERATOR_FEE_BPS) return null;
+  return { recipient: getAddress(recipient), bps: share };
+}
+
+const OPERATOR_FEE = readOperatorFee(
+  process.env.EXPO_PUBLIC_SWAP_FEE_RECIPIENT,
+  process.env.EXPO_PUBLIC_SWAP_FEE_BPS,
+);
+
 export function isSwapConfigured(): boolean {
   return typeof SWAP_API_KEY === 'string' && SWAP_API_KEY.length > 0;
 }
@@ -59,6 +98,8 @@ export interface SwapQuote {
   /** Worst acceptable output after slippage — what the trade actually promises. */
   minBuyAmount: bigint;
   slippageBps: number;
+  /** The operator's share of this trade in basis points; 0 when there is none. */
+  operatorFeeBps: number;
   /** Contract the sell token must be approved to, when it is an ERC-20. */
   allowanceTarget: string | null;
   /** Allowance the taker is currently short by, if any. */
@@ -109,6 +150,8 @@ export async function fetchSwapQuote(params: {
   sellAmount: bigint;
   taker: string;
   slippageBps?: number;
+  /** The operator's cut. Defaults to the build's configuration; null for none. */
+  operatorFee?: OperatorFee | null;
 }): Promise<SwapQuote> {
   const { networkId, sellToken, buyToken, sellAmount, taker } = params;
   const slippageBps = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
@@ -137,6 +180,13 @@ export async function fetchSwapQuote(params: {
     taker,
     slippageBps: String(slippageBps),
   });
+  const operatorFee = params.operatorFee === undefined ? OPERATOR_FEE : params.operatorFee;
+  if (operatorFee !== null) {
+    query.set('swapFeeRecipient', operatorFee.recipient);
+    query.set('swapFeeBps', String(operatorFee.bps));
+    // Taken from what is bought, so the amount sold is exactly what was typed.
+    query.set('swapFeeToken', buyToken.address);
+  }
 
   const response = await fetch(`${SWAP_API_URL}/swap/allowance-holder/quote?${query}`, {
     headers: {
@@ -185,6 +235,7 @@ export async function fetchSwapQuote(params: {
     buyAmount,
     minBuyAmount,
     slippageBps,
+    operatorFeeBps: operatorFee?.bps ?? 0,
     allowanceTarget: isNativeToken(sellToken) ? null : spender,
     allowanceShortfall: allowance !== null && spender !== null ? sellAmount : null,
     transaction: {

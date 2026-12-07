@@ -20,8 +20,8 @@ To show balances and send transactions, the app asks public blockchain services 
 
 | Service | Host | Purpose |
 | --- | --- | --- |
-| PublicNode | publicnode.com | Ethereum balances, fees and sending transactions |
-| Blockscout | blockscout.com | Ethereum and token history, NFTs |
+| PublicNode | publicnode.com | Balances, fees and sending transactions on Ethereum and the other EVM networks |
+| Blockscout | blockscout.com | Transaction and token history, NFTs |
 | mempool.space | mempool.space | Bitcoin balance, history, fees and sending transactions |
 | CoinGecko | coingecko.com | Prices, charts and markets |
 | 0x | 0x.org | Swap quotes, only when you ask for one |
@@ -33,6 +33,9 @@ To show balances and send transactions, the app asks public blockchain services 
 | --- | --- | --- |
 | Transak | transak.com | Buying and selling with money, run by Transak under its own policy |
 | Etherscan | etherscan.io | Viewing a transaction or address |
+| Arbiscan | arbiscan.io | Viewing an Arbitrum transaction or address |
+| BaseScan | basescan.org | Viewing a Base transaction or address |
+| PolygonScan | polygonscan.com | Viewing a Polygon transaction or address |
 | Sepolia faucet | sepoliafaucet.com | Free test coins, on the test network only |
 
 ## Camera and Face ID

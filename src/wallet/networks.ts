@@ -9,6 +9,8 @@ export interface NetworkConfig {
   readonly id: NetworkId;
   readonly chainId: number;
   readonly name: string;
+  /** The native coin's name, as its row is titled. */
+  readonly currencyName: string;
   readonly currencySymbol: string;
   readonly currencyDecimals: number;
   readonly rpcUrl: string;
@@ -24,9 +26,11 @@ export interface NetworkConfig {
   readonly isMainnet: boolean;
   /** Where users can get free test coins, when there is such a place. */
   readonly faucetUrl?: string;
+  /** The fiat ramp's name for this chain; absent when it cannot be bought here. */
+  readonly rampNetwork?: string;
 }
 
-export type NetworkId = 'sepolia' | 'ethereum';
+export type NetworkId = 'sepolia' | 'ethereum' | 'arbitrum' | 'base' | 'optimism' | 'polygon';
 
 /**
  * RPC endpoints. Both default to public nodes so the app runs with no setup;
@@ -44,6 +48,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     id: 'sepolia',
     chainId: 11155111,
     name: 'Sepolia Testnet',
+    currencyName: 'Sepolia Ether',
     currencySymbol: 'SepoliaETH',
     currencyDecimals: 18,
     rpcUrl: SEPOLIA_RPC,
@@ -57,6 +62,7 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     id: 'ethereum',
     chainId: 1,
     name: 'Ethereum',
+    currencyName: 'Ethereum',
     currencySymbol: 'ETH',
     currencyDecimals: 18,
     rpcUrl: ETHEREUM_RPC,
@@ -64,6 +70,65 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
     explorerAddressUrl: (address) => `https://etherscan.io/address/${address}`,
     historyApiUrl: 'https://eth.blockscout.com/api/v2',
     isMainnet: true,
+    rampNetwork: 'ethereum',
+  },
+  // Layer-2 networks and Polygon. The same address works on all of them, but
+  // each is its own ledger: coins sent on one do not appear on another.
+  arbitrum: {
+    id: 'arbitrum',
+    chainId: 42161,
+    name: 'Arbitrum One',
+    currencyName: 'Ethereum',
+    currencySymbol: 'ETH',
+    currencyDecimals: 18,
+    rpcUrl: process.env.EXPO_PUBLIC_ARBITRUM_RPC_URL ?? 'https://arbitrum-one-rpc.publicnode.com',
+    explorerTxUrl: (hash) => `https://arbiscan.io/tx/${hash}`,
+    explorerAddressUrl: (address) => `https://arbiscan.io/address/${address}`,
+    historyApiUrl: 'https://arbitrum.blockscout.com/api/v2',
+    isMainnet: true,
+    rampNetwork: 'arbitrum',
+  },
+  base: {
+    id: 'base',
+    chainId: 8453,
+    name: 'Base',
+    currencyName: 'Ethereum',
+    currencySymbol: 'ETH',
+    currencyDecimals: 18,
+    rpcUrl: process.env.EXPO_PUBLIC_BASE_RPC_URL ?? 'https://base-rpc.publicnode.com',
+    explorerTxUrl: (hash) => `https://basescan.org/tx/${hash}`,
+    explorerAddressUrl: (address) => `https://basescan.org/address/${address}`,
+    historyApiUrl: 'https://base.blockscout.com/api/v2',
+    isMainnet: true,
+    rampNetwork: 'base',
+  },
+  optimism: {
+    id: 'optimism',
+    chainId: 10,
+    name: 'Optimism',
+    currencyName: 'Ethereum',
+    currencySymbol: 'ETH',
+    currencyDecimals: 18,
+    rpcUrl: process.env.EXPO_PUBLIC_OPTIMISM_RPC_URL ?? 'https://optimism-rpc.publicnode.com',
+    explorerTxUrl: (hash) => `https://optimistic.etherscan.io/tx/${hash}`,
+    explorerAddressUrl: (address) => `https://optimistic.etherscan.io/address/${address}`,
+    historyApiUrl: 'https://optimism.blockscout.com/api/v2',
+    isMainnet: true,
+    rampNetwork: 'optimism',
+  },
+  polygon: {
+    id: 'polygon',
+    chainId: 137,
+    name: 'Polygon',
+    currencyName: 'Polygon',
+    currencySymbol: 'POL',
+    currencyDecimals: 18,
+    rpcUrl: process.env.EXPO_PUBLIC_POLYGON_RPC_URL ?? 'https://polygon-bor-rpc.publicnode.com',
+    explorerTxUrl: (hash) => `https://polygonscan.com/tx/${hash}`,
+    explorerAddressUrl: (address) => `https://polygonscan.com/address/${address}`,
+    historyApiUrl: 'https://polygon.blockscout.com/api/v2',
+    isMainnet: true,
+    rampNetwork: 'polygon',
   },
 };
 

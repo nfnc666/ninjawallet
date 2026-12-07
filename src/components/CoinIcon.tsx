@@ -25,6 +25,7 @@ const BRANDS: Record<string, CoinBrand> = {
   BTC: { background: '#F7931A', foreground: '#FFFFFF' },
   ETH: { background: '#627EEA', foreground: '#FFFFFF' },
   SepoliaETH: { background: '#627EEA', foreground: '#FFFFFF' },
+  POL: { background: '#8247E5', foreground: '#FFFFFF' },
   USDT: { background: '#26A17B', foreground: '#FFFFFF' },
   USDC: { background: '#2775CA', foreground: '#FFFFFF' },
   BNB: { background: '#F3BA2F', foreground: '#FFFFFF' },

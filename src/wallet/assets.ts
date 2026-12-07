@@ -52,7 +52,7 @@ export function assetsForNetwork(network: NetworkConfig): WalletAsset[] {
   return [
     {
       symbol: network.currencySymbol,
-      name: network.isMainnet ? 'Ethereum' : 'Sepolia Ether',
+      name: network.currencyName,
       support: 'full',
       unit: unitOf(network),
     },

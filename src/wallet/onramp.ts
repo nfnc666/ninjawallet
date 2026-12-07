@@ -53,7 +53,7 @@ export function buildRampUrl(params: {
   const query = new URLSearchParams({
     productsAvailed: side === 'buy' ? 'BUY' : 'SELL',
     cryptoCurrencyCode: network.currencySymbol,
-    network: 'ethereum',
+    network: network.rampNetwork ?? 'ethereum',
     walletAddress: address,
     fiatCurrency,
     disableWalletAddressForm: 'true',

@@ -1071,3 +1071,44 @@ describe('security', () => {
     mockWallet.biometricGate = false;
   });
 });
+
+describe('network picker', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Picker = () => require('../network').default();
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { Alert } = require('react-native') as typeof import('react-native');
+
+  const press = (tree: TestRenderer.ReactTestRenderer, name: string) =>
+    act(() => {
+      tree.root
+        .findAll(
+          (node) =>
+            node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === name,
+        )[0]
+        ?.props.onPress();
+    });
+
+  it('offers every network', () => {
+    const text = textOf(render(Picker as React.ComponentType).root);
+    for (const name of ['Ethereum', 'Arbitrum One', 'Base', 'Optimism', 'Polygon', 'Sepolia Testnet']) {
+      expect(text).toContain(name);
+    }
+  });
+
+  it('warns before leaving the test network for real money', () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const tree = render(Picker as React.ComponentType);
+    press(tree, 'Base');
+    expect(mockWallet.setNetwork).not.toHaveBeenCalled();
+    expect(alert.mock.calls[0]?.[0]).toBe('Switch to Base?');
+    alert.mockRestore();
+  });
+
+  it('switches between real networks without asking again', () => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockWallet.setNetwork.mockResolvedValue(undefined);
+    const tree = render(Picker as React.ComponentType);
+    press(tree, 'Polygon');
+    expect(mockWallet.setNetwork).toHaveBeenCalledWith('polygon');
+  });
+});

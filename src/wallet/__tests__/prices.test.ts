@@ -201,9 +201,13 @@ describe('portfolioChange', () => {
     expect(portfolioChange([eth, usdc], { ETH: 2_200, USDC: 1 }, { ETH: 10 })).toBeNull();
   });
 
-  it('ignores assets that are not held or not priced', () => {
+  it('ignores assets that are not held', () => {
     const empty = { symbol: 'DAI', amount: 0n, decimals: 18 };
     expect(portfolioChange([eth, empty], { ETH: 2_200, DAI: 1 }, { ETH: 10 })?.amount).toBeCloseTo(200);
     expect(portfolioChange([], {}, {})).toBeNull();
+  });
+
+  it('says nothing when a held asset has no price', () => {
+    expect(portfolioChange([eth, usdc], { ETH: 2_200 }, { ETH: 10, USDC: 0 })).toBeNull();
   });
 });

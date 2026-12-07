@@ -20,8 +20,8 @@ export interface PrivacyService {
 
 /** Every service the app contacts directly from your device, by default. */
 export const PRIVACY_SERVICES: PrivacyService[] = [
-  { name: 'PublicNode', host: 'publicnode.com', purpose: 'Ethereum balances, fees and sending transactions' },
-  { name: 'Blockscout', host: 'blockscout.com', purpose: 'Ethereum and token history, NFTs' },
+  { name: 'PublicNode', host: 'publicnode.com', purpose: 'Balances, fees and sending transactions on Ethereum and the other EVM networks' },
+  { name: 'Blockscout', host: 'blockscout.com', purpose: 'Transaction and token history, NFTs' },
   { name: 'mempool.space', host: 'mempool.space', purpose: 'Bitcoin balance, history, fees and sending transactions' },
   { name: 'CoinGecko', host: 'coingecko.com', purpose: 'Prices, charts and markets' },
   { name: '0x', host: '0x.org', purpose: 'Swap quotes, only when you ask for one' },
@@ -32,6 +32,9 @@ export const PRIVACY_SERVICES: PrivacyService[] = [
 export const PRIVACY_LINKS: PrivacyService[] = [
   { name: 'Transak', host: 'transak.com', purpose: 'Buying and selling with money, run by Transak under its own policy' },
   { name: 'Etherscan', host: 'etherscan.io', purpose: 'Viewing a transaction or address' },
+  { name: 'Arbiscan', host: 'arbiscan.io', purpose: 'Viewing an Arbitrum transaction or address' },
+  { name: 'BaseScan', host: 'basescan.org', purpose: 'Viewing a Base transaction or address' },
+  { name: 'PolygonScan', host: 'polygonscan.com', purpose: 'Viewing a Polygon transaction or address' },
   { name: 'Sepolia faucet', host: 'sepoliafaucet.com', purpose: 'Free test coins, on the test network only' },
 ];
 

@@ -53,3 +53,13 @@ decide or fill in. Nothing here is submitted automatically.
   done so far are the developer's own (automated tests and code review), not
   a third-party audit.
 - **Test on a real device** of every flow with small amounts on mainnet.
+
+## Operator fee on swaps
+
+Off by default. To earn on swaps, set both `EXPO_PUBLIC_SWAP_FEE_RECIPIENT`
+(an address you control) and `EXPO_PUBLIC_SWAP_FEE_BPS` (1–100) as EAS
+environment variables for the production build. The quote then shows a
+"Ninja Wallet fee" row before anything is signed. Before turning it on:
+mention the fee in the App Store description and the terms, and check with a
+tax adviser how this income is treated where you live. Plain sends carry no
+app fee; only the network fee applies.

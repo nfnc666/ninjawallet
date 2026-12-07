@@ -115,10 +115,18 @@ export default function Portfolio() {
         }
       >
         <View style={styles.topBar}>
-          <View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Network: ${network.name}. Change network`}
+            hitSlop={8}
+            onPress={() => router.push('/network')}
+          >
             <Text style={styles.greeting}>Main balance</Text>
-            <Text style={styles.networkName}>{network.name}</Text>
-          </View>
+            <View style={styles.networkRow}>
+              <Text style={styles.networkName}>{network.name}</Text>
+              <Ionicons name="chevron-down" size={16} color={colors.text} />
+            </View>
+          </Pressable>
           <View style={styles.topActions}>
             <Pressable
               accessibilityRole="button"
@@ -357,6 +365,7 @@ const styles = StyleSheet.create({
     ...typography.bodySmall,
     color: colors.textMuted,
   },
+  networkRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   networkName: {
     ...typography.body,
     color: colors.text,

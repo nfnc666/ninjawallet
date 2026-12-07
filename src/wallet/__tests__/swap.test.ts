@@ -277,3 +277,58 @@ describe('token amounts', () => {
     expect(formatTokenAmount(1_234_567n, USDC, 4)).toBe('1.2345');
   });
 });
+
+describe('the operator fee', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { readOperatorFee, MAX_OPERATOR_FEE_BPS } = require('../swap') as typeof import('../swap');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const RECIPIENT = '0x52908400098527886E0F7030069857D2E4169EE7';
+
+  it('is off unless both a valid address and a share are configured', () => {
+    expect(readOperatorFee(undefined, undefined)).toBeNull();
+    expect(readOperatorFee(RECIPIENT, undefined)).toBeNull();
+    expect(readOperatorFee(undefined, '50')).toBeNull();
+    expect(readOperatorFee('0x1234', '50')).toBeNull();
+    expect(readOperatorFee(RECIPIENT, '50')).toEqual({ recipient: RECIPIENT, bps: 50 });
+  });
+
+  it('refuses a share that is not a whole number between 1 and the cap', () => {
+    for (const bad of ['0', '-5', '0.5', 'abc', '', String(MAX_OPERATOR_FEE_BPS + 1), '1000']) {
+      expect(readOperatorFee(RECIPIENT, bad)).toBeNull();
+    }
+    expect(readOperatorFee(RECIPIENT, String(MAX_OPERATOR_FEE_BPS))?.bps).toBe(100);
+  });
+
+  const withKey = (operatorFee: import('../swap').OperatorFee | null) => {
+    mockQuote(goodBody());
+    jest.resetModules();
+    process.env.EXPO_PUBLIC_0X_API_KEY = 'test-key';
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const swap = require('../swap') as typeof import('../swap');
+    return swap.fetchSwapQuote({ ...quoteArgs, operatorFee });
+  };
+
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_0X_API_KEY;
+    jest.resetModules();
+  });
+
+  const queryOf = () =>
+    new URL((global.fetch as jest.Mock).mock.calls[0]?.[0] as string).searchParams;
+
+  it('asks the aggregator for nothing extra when there is no fee', async () => {
+    const quote = await withKey(null);
+    expect(queryOf().has('swapFeeBps')).toBe(false);
+    expect(queryOf().has('swapFeeRecipient')).toBe(false);
+    expect(quote.operatorFeeBps).toBe(0);
+  });
+
+  it('passes the fee to the aggregator and reports it on the quote', async () => {
+    const quote = await withKey({ recipient: RECIPIENT, bps: 50 });
+    expect(queryOf().get('swapFeeRecipient')).toBe(RECIPIENT);
+    expect(queryOf().get('swapFeeBps')).toBe('50');
+    expect(queryOf().get('swapFeeToken')).toBe(USDC.address);
+    // What the screen shows before anything is signed.
+    expect(quote.operatorFeeBps).toBe(50);
+  });
+});
