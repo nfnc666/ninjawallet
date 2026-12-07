@@ -243,7 +243,15 @@ const styles = StyleSheet.create({
   },
   // Allowed to shrink and wrap: a 42-character address does not fit one line
   // at this size, and without both it ran out past the pill's edge.
-  address: { ...typography.bodySmall, color: colors.text, flex: 1, flexShrink: 1, minWidth: 0 },
+  // Centred, so a wrapped 42-character address reads as one block, not a ragged line.
+  address: {
+    ...typography.bodySmall,
+    color: colors.text,
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    textAlign: 'center',
+  },
   hint: { ...typography.caption, color: colors.textMuted, textAlign: 'center' },
   notice: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
   noticeText: { ...typography.caption, flex: 1, color: colors.textMuted },

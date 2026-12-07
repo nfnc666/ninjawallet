@@ -114,9 +114,14 @@ export default function NftGallery() {
 const styles = StyleSheet.create({
   body: { gap: spacing.lg, paddingBottom: spacing.xxxl },
   spinner: { marginTop: spacing.xxl },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
+  },
   tile: {
-    width: '47.5%',
+    width: '48%',
     borderRadius: radius.card,
     backgroundColor: colors.surface,
     overflow: 'hidden',

@@ -43,6 +43,13 @@ const SHORTCUTS: Entry[][] = [
   [
     { label: 'Swap', icon: 'swap-horizontal', href: '/(wallet)/swap', tint: colors.gradient[1] },
     { label: 'Buy', icon: 'card', href: '/buy', tint: colors.gradient[0] },
+    {
+      label: 'Sell',
+      icon: 'cash',
+      href: { pathname: '/buy', params: { side: 'sell' } },
+      tint: colors.gradient[1],
+    },
+    { label: 'Currency', icon: 'globe', href: '/currency', tint: colors.gradient[0] },
   ],
 ];
 

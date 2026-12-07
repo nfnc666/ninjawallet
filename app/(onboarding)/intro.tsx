@@ -18,6 +18,14 @@ const DOME_VISIBLE = height * 0.44;
 /** Where the visible part of the dome starts, as a fraction of its height. */
 const DOME_CUT = 1 - DOME_VISIBLE / DOME;
 
+/**
+ * figma 249:2560: the phone takes a little over half the screen's height and
+ * has a real phone's proportions. Sized from both dimensions so it neither
+ * crowds the copy on a short screen nor shrinks on a tall one.
+ */
+const PHONE_RATIO = 0.5;
+const PHONE_WIDTH = Math.min(width * 0.7, height * 0.6 * PHONE_RATIO);
+
 const SLIDES = [
   {
     title: 'Effortless to Exchange',
@@ -169,12 +177,20 @@ function Slide({
 
 /** A drawn phone showing the essentials of one screen. */
 function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
+  const header = preview === 'swap' ? 'SWAP' : preview === 'send' ? 'SEND' : 'BACKUP';
   return (
     <View style={styles.phone}>
       <View style={styles.notch} />
+      <View style={styles.phoneHeader}>
+        <Ionicons name="arrow-back" size={14} color={colors.text} />
+        <Text style={styles.phoneHeaderText}>{header}</Text>
+      </View>
       <View style={styles.phoneScreen}>
         {preview === 'swap' ? (
           <>
+            <View style={styles.phoneBadge}>
+              <Ionicons name="swap-horizontal" size={22} color={colors.gradient[1]} />
+            </View>
             <Text style={styles.phoneTitle}>Swap</Text>
             <MiniCard label="From" symbol="BTC" />
             <LinearGradient colors={colors.gradient} style={styles.miniFlip}>
@@ -192,14 +208,15 @@ function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
           </>
         ) : preview === 'send' ? (
           <>
+            <CoinIcon symbol="ETH" size={56} />
             <Text style={styles.phoneTitle}>Send</Text>
-            <CoinIcon symbol="ETH" size={44} />
             <View style={styles.miniField}>
               <Ionicons name="qr-code-outline" size={14} color={colors.textMuted} />
               <Text style={styles.miniFieldText}>0x6Fac…b9C0</Text>
             </View>
             <View style={styles.miniField}>
-              <Text style={styles.miniFieldText}>Max network fee shown first</Text>
+              <Ionicons name="flash-outline" size={14} color={colors.textMuted} />
+              <Text style={styles.miniFieldText}>Network fee shown first</Text>
             </View>
             <LinearGradient
               colors={colors.gradient}
@@ -212,6 +229,9 @@ function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
           </>
         ) : (
           <>
+            <View style={styles.phoneBadge}>
+              <Ionicons name="lock-closed" size={22} color={colors.gradient[1]} />
+            </View>
             <Text style={styles.phoneTitle}>Recovery phrase</Text>
             <View style={styles.miniGrid}>
               {Array.from({ length: 12 }, (_, word) => (
@@ -220,10 +240,18 @@ function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
                 </View>
               ))}
             </View>
-            <Ionicons name="lock-closed" size={22} color={colors.gradient[1]} />
+            <LinearGradient
+              colors={colors.gradient}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.miniButton}
+            >
+              <Text style={styles.miniButtonText}>I wrote it down</Text>
+            </LinearGradient>
           </>
         )}
       </View>
+      <View style={styles.homeBar} />
     </View>
   );
 }
@@ -297,12 +325,14 @@ const styles = StyleSheet.create({
   secondChevron: { marginLeft: -10 },
   slide: { flex: 1, alignItems: 'center' },
   skip: { alignSelf: 'flex-end', paddingVertical: spacing.md },
+  // The phone is centred in whatever height the copy leaves, so the screen
+  // is balanced top to bottom instead of leaving a gap above the button.
   skipText: { ...typography.bodySmall, color: colors.text },
-  phoneWrap: { marginTop: spacing.md },
+  phoneWrap: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   phone: {
-    width: width * 0.62,
-    aspectRatio: 0.64,
-    borderRadius: 38,
+    width: PHONE_WIDTH,
+    aspectRatio: PHONE_RATIO,
+    borderRadius: PHONE_WIDTH * 0.16,
     borderWidth: 6,
     borderColor: '#2A2A2E',
     backgroundColor: '#140B1C',
@@ -316,14 +346,38 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#000000',
   },
+  phoneHeader: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.md,
+  },
+  phoneHeaderText: { ...typography.caption, fontSize: 10, color: colors.text, letterSpacing: 1 },
   phoneScreen: {
     flex: 1,
     alignSelf: 'stretch',
     alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
+    justifyContent: 'space-evenly',
+    paddingHorizontal: spacing.md,
   },
-  phoneTitle: { ...typography.body, color: colors.text, marginVertical: spacing.sm },
+  phoneBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.surfacePressed,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phoneTitle: { ...typography.title, color: colors.text },
+  homeBar: {
+    width: 90,
+    height: 4,
+    borderRadius: 2,
+    marginBottom: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.6)',
+  },
   miniCard: {
     alignSelf: 'stretch',
     flexDirection: 'row',
@@ -353,7 +407,7 @@ const styles = StyleSheet.create({
   },
   miniButton: {
     alignSelf: 'stretch',
-    height: 34,
+    height: 38,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -369,20 +423,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  miniFieldText: { ...typography.caption, fontSize: 10, color: colors.textMuted },
-  miniGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'center' },
+  miniFieldText: { ...typography.caption, fontSize: 11, color: colors.textMuted },
+  miniGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   miniWord: {
     width: '30%',
-    paddingVertical: 4,
+    paddingVertical: 6,
     borderRadius: 6,
     backgroundColor: colors.surface,
     alignItems: 'center',
   },
-  miniWordText: { ...typography.caption, fontSize: 9, color: colors.textMuted },
-  copy: { alignItems: 'center', gap: spacing.md, marginTop: spacing.xxl },
+  miniWordText: { ...typography.caption, fontSize: 10, color: colors.textMuted },
+  // Room for a two-line title on every slide, so the phone above does not
+  // jump when one title wraps and the next does not.
+  copy: { alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, minHeight: 132 },
   title: { ...typography.headline, color: colors.text, textAlign: 'center' },
   body: { ...typography.bodySmall, color: colors.textMuted, textAlign: 'center' },
-  dots: { flexDirection: 'row', gap: spacing.sm, marginTop: 'auto', marginBottom: spacing.lg },
+  dots: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.lg },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
   dotActive: { width: 22, backgroundColor: colors.text },
   next: {

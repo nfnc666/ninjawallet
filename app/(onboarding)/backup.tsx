@@ -107,16 +107,19 @@ const styles = StyleSheet.create({
     ...typography.bodySmall,
     color: colors.textMuted,
   },
+  // Two equal columns flush with both edges: the spare width goes between
+  // them, not to the right of the second one.
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.md,
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
   },
   wordChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    width: '47%',
+    width: '48%',
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.card,

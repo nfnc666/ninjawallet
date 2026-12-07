@@ -366,13 +366,18 @@ function TokenCard({
       <Text style={styles.direction}>{direction}</Text>
       <View style={styles.swapRow}>
         {editable ? (
-          <TextField
-            value={amount}
-            onChangeText={onAmountChange}
-            placeholder="0.0"
-            keyboardType="decimal-pad"
-            style={styles.amountInput}
-          />
+          // The field takes what the selector leaves, never more: on a phone
+          // it used to push the token selector out of the card.
+          <View style={styles.amountSlot}>
+            <TextField
+              value={amount}
+              onChangeText={onAmountChange}
+              placeholder="0.0"
+              keyboardType="decimal-pad"
+              accessibilityLabel={`${direction} amount`}
+              style={styles.amountInput}
+            />
+          </View>
         ) : (
           <Text style={styles.amount}>{amount === '' ? '0.0' : amount}</Text>
         )}
@@ -448,8 +453,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   amount: { ...typography.headline, color: colors.text, opacity: 0.55 },
-  amountInput: { ...typography.headline, minWidth: 120 },
+  amountSlot: { flex: 1, minWidth: 0 },
+  amountInput: { ...typography.headline },
   selector: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
