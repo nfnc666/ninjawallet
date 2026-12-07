@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { getDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 
 /**
  * Shows the twelve words for the user to write down.
@@ -22,6 +23,7 @@ export default function BackupPhrase() {
   const [phrase] = useState(getDraftPhrase);
   const words = useMemo(() => phrase?.split(' ') ?? [], [phrase]);
   const [revealed, setRevealed] = useState(false);
+  useSecretOnScreen(revealed);
 
   useEffect(() => {
     // Deep-linked straight here, or the draft was cleared — start over rather

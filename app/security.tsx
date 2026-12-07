@@ -9,6 +9,7 @@ import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/compo
 import { unlockWallet, LockedOutError, WrongPasscodeError } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 
 /**
  * figma 249:3169 ("security") — the gradient backup card over toggle rows.
@@ -33,6 +34,7 @@ export default function Security() {
   const [revealOpen, setRevealOpen] = useState(false);
   const [passcode, setPasscode] = useState('');
   const [phrase, setPhrase] = useState<string | null>(null);
+  useSecretOnScreen(phrase !== null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

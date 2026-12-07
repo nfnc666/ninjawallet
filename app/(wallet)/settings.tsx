@@ -10,12 +10,14 @@ import { LockedOutError, unlockWallet, WrongPasscodeError } from '@/wallet/keyst
 import { NETWORKS, type NetworkId } from '@/wallet/networks';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 
 /** figma 249:3595 ("setting") — grouped rows on the dark surface. */
 export default function Settings() {
   const { network, setNetwork, addresses, currency, lock, forgetWallet } = useWallet();
   const [revealPasscode, setRevealPasscode] = useState('');
   const [revealedPhrase, setRevealedPhrase] = useState<string | null>(null);
+  useSecretOnScreen(revealedPhrase !== null);
   const [revealError, setRevealError] = useState<string | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
 

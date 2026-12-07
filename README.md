@@ -135,10 +135,16 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 476 tests, incl. BIP-39/44/84 vectors
+npm test           # 487 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
+
+## Releasing
+
+See `docs/app-store-checklist.md` for what the app already covers for App
+Store review and what only the account holder can fill in, and
+`docs/privacy-policy.md` for the privacy policy to publish.
 
 ## What works
 
@@ -277,6 +283,9 @@ Decisions worth knowing about before trusting this with anything:
   approval must name the AllowanceHolder address written into the code; a
   quote naming any other contract is refused, even if it comes from the
   configured endpoint.
+- **The recovery phrase cannot be recorded.** While it is on screen, screen
+  recording and mirroring of the app are blocked, and a screenshot triggers
+  an immediate warning to delete it.
 - **An imported private key is swept, not kept.** The key is used once to sign
   a transaction that moves its coins to this wallet's own address, then zeroed.
   A pasted key is cleared from the clipboard and only its last four characters
