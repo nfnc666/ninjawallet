@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { Animated, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CoinIcon, NinjaWordmark } from '@/components';
+import { NinjaWordmark } from '@/components';
 import { Pop, PressableScale, Rise, useLoop } from '@/motion';
-import { colors, layout, radius, spacing, typography } from '@/theme';
+import { colors, layout, spacing, typography } from '@/theme';
 
 const { width, height } = Dimensions.get('window');
 
@@ -18,13 +18,6 @@ const DOME_VISIBLE = height * 0.44;
 /** Where the visible part of the dome starts, as a fraction of its height. */
 const DOME_CUT = 1 - DOME_VISIBLE / DOME;
 
-/**
- * figma 249:2560: the phone takes a little over half the screen's height and
- * has a real phone's proportions. Sized from both dimensions so it neither
- * crowds the copy on a short screen nor shrinks on a tall one.
- */
-const PHONE_RATIO = 0.5;
-const PHONE_WIDTH = Math.min(width * 0.7, height * 0.6 * PHONE_RATIO);
 
 const SLIDES = [
   {
@@ -175,96 +168,25 @@ function Slide({
   );
 }
 
-/** A drawn phone showing the essentials of one screen. */
-function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
-  const header = preview === 'swap' ? 'SWAP' : preview === 'send' ? 'SEND' : 'BACKUP';
-  return (
-    <View style={styles.phone}>
-      <View style={styles.notch} />
-      <View style={styles.phoneHeader}>
-        <Ionicons name="arrow-back" size={14} color={colors.text} />
-        <Text style={styles.phoneHeaderText}>{header}</Text>
-      </View>
-      <View style={styles.phoneScreen}>
-        {preview === 'swap' ? (
-          <>
-            <View style={styles.phoneBadge}>
-              <Ionicons name="swap-horizontal" size={22} color={colors.gradient[1]} />
-            </View>
-            <Text style={styles.phoneTitle}>Swap</Text>
-            <MiniCard label="From" symbol="BTC" />
-            <LinearGradient colors={colors.gradient} style={styles.miniFlip}>
-              <Ionicons name="swap-vertical" size={16} color={colors.text} />
-            </LinearGradient>
-            <MiniCard label="To" symbol="ETH" />
-            <LinearGradient
-              colors={colors.gradient}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.miniButton}
-            >
-              <Text style={styles.miniButtonText}>Swap</Text>
-            </LinearGradient>
-          </>
-        ) : preview === 'send' ? (
-          <>
-            <CoinIcon symbol="ETH" size={56} />
-            <Text style={styles.phoneTitle}>Send</Text>
-            <View style={styles.miniField}>
-              <Ionicons name="qr-code-outline" size={14} color={colors.textMuted} />
-              <Text style={styles.miniFieldText}>0x6Fac…b9C0</Text>
-            </View>
-            <View style={styles.miniField}>
-              <Ionicons name="flash-outline" size={14} color={colors.textMuted} />
-              <Text style={styles.miniFieldText}>Network fee shown first</Text>
-            </View>
-            <LinearGradient
-              colors={colors.gradient}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.miniButton}
-            >
-              <Text style={styles.miniButtonText}>Review</Text>
-            </LinearGradient>
-          </>
-        ) : (
-          <>
-            <View style={styles.phoneBadge}>
-              <Ionicons name="lock-closed" size={22} color={colors.gradient[1]} />
-            </View>
-            <Text style={styles.phoneTitle}>Recovery phrase</Text>
-            <View style={styles.miniGrid}>
-              {Array.from({ length: 12 }, (_, word) => (
-                <View key={word} style={styles.miniWord}>
-                  <Text style={styles.miniWordText}>{word + 1} ••••</Text>
-                </View>
-              ))}
-            </View>
-            <LinearGradient
-              colors={colors.gradient}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.miniButton}
-            >
-              <Text style={styles.miniButtonText}>I wrote it down</Text>
-            </LinearGradient>
-          </>
-        )}
-      </View>
-      <View style={styles.homeBar} />
-    </View>
-  );
-}
+/**
+ * The app's own screens in a phone, as in the design. Rendered from the real
+ * screens (see assets/intro/README.md), not drawn: what the slides show is
+ * what the app looks like.
+ */
+const PHONE_IMAGES = {
+  swap: require('../../assets/intro/phone-swap.png'),
+  send: require('../../assets/intro/phone-send.png'),
+  keys: require('../../assets/intro/phone-keys.png'),
+} as const;
 
-function MiniCard({ label, symbol }: { label: string; symbol: string }) {
+function Phone({ preview }: { preview: (typeof SLIDES)[number]['preview'] }) {
   return (
-    <View style={styles.miniCard}>
-      <Text style={styles.miniLabel}>{label}</Text>
-      <View style={styles.miniCoin}>
-        <CoinIcon symbol={symbol} size={18} />
-        <Text style={styles.miniCoinText}>{symbol}</Text>
-      </View>
-    </View>
+    <Image
+      source={PHONE_IMAGES[preview]}
+      style={styles.phoneImage}
+      resizeMode="contain"
+      accessibilityIgnoresInvertColors
+    />
   );
 }
 
@@ -329,110 +251,7 @@ const styles = StyleSheet.create({
   // is balanced top to bottom instead of leaving a gap above the button.
   skipText: { ...typography.bodySmall, color: colors.text },
   phoneWrap: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  phone: {
-    width: PHONE_WIDTH,
-    aspectRatio: PHONE_RATIO,
-    borderRadius: PHONE_WIDTH * 0.16,
-    borderWidth: 6,
-    borderColor: '#2A2A2E',
-    backgroundColor: '#140B1C',
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-  notch: {
-    width: 74,
-    height: 20,
-    marginTop: 8,
-    borderRadius: 10,
-    backgroundColor: '#000000',
-  },
-  phoneHeader: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.md,
-  },
-  phoneHeaderText: { ...typography.caption, fontSize: 10, color: colors.text, letterSpacing: 1 },
-  phoneScreen: {
-    flex: 1,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'space-evenly',
-    paddingHorizontal: spacing.md,
-  },
-  phoneBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.surfacePressed,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  phoneTitle: { ...typography.title, color: colors.text },
-  homeBar: {
-    width: 90,
-    height: 4,
-    borderRadius: 2,
-    marginBottom: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-  },
-  miniCard: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-  },
-  miniLabel: { ...typography.caption, color: colors.textMuted },
-  miniCoin: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfacePressed,
-  },
-  miniCoinText: { ...typography.caption, color: colors.text },
-  miniFlip: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniButton: {
-    alignSelf: 'stretch',
-    height: 38,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniButtonText: { ...typography.caption, color: colors.text },
-  miniField: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    padding: spacing.sm,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  miniFieldText: { ...typography.caption, fontSize: 11, color: colors.textMuted },
-  miniGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  miniWord: {
-    width: '30%',
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-  },
-  miniWordText: { ...typography.caption, fontSize: 10, color: colors.textMuted },
+  phoneImage: { width: '100%', height: '100%' },
   // Room for a two-line title on every slide, so the phone above does not
   // jump when one title wraps and the next does not.
   copy: { alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, minHeight: 132 },
