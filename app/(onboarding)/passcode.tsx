@@ -12,7 +12,11 @@ import { colors, spacing, typography } from '@/theme';
 /** Sets the passcode that encrypts the phrase, then writes the keystore. */
 export default function SetPasscode() {
   const { createWallet } = useWallet();
-  const phrase = getDraftPhrase();
+  // Read once, when the screen opens. The draft is cleared the moment the
+  // wallet is saved, while this screen can still be mounted under the next
+  // one; reading it on every render sent a freshly created wallet back to
+  // the welcome screen.
+  const [phrase] = useState(getDraftPhrase);
 
   const [passcode, setPasscode] = useState('');
   const [confirmation, setConfirmation] = useState('');

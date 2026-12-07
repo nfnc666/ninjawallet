@@ -118,6 +118,11 @@ jest.mock('@/wallet/keystore', () => ({
   readLockout: jest.fn(async () => mockLockout.until),
 }));
 
+jest.mock('expo-local-authentication', () => ({
+  hasHardwareAsync: jest.fn(async () => true),
+  isEnrolledAsync: jest.fn(async () => true),
+}));
+
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 
 const mockClipboard = { value: '', setStringAsync: jest.fn(), getStringAsync: jest.fn() };
@@ -802,5 +807,52 @@ describe('buy and sell', () => {
     expect(field.props.value).toBe('');
     act(() => field.props.onChangeText('0.5'));
     expect(textOf(tree.root)).toContain('~$1,000.00');
+  });
+});
+
+describe('set passcode', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const SetPasscode = () => require('../(onboarding)/passcode').default();
+  const draft = require('@/wallet/onboardingDraft') as typeof import('@/wallet/onboardingDraft');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const PHRASE =
+    'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+
+  afterEach(() => draft.clearDraftPhrase());
+
+  it('goes to the new wallet and stays there, even after the draft is cleared', async () => {
+    draft.setDraftPhrase(PHRASE);
+    mockWallet.createWallet.mockResolvedValue({ biometricGate: true });
+    const tree = render(SetPasscode as React.ComponentType);
+    await act(async () => {});
+
+    const inputs = tree.root.findAll(
+      (node) => typeof node.props.onChangeText === 'function' && node.props.secureTextEntry,
+    );
+    act(() => {
+      inputs[0]?.props.onChangeText('correct horse battery');
+      inputs[1]?.props.onChangeText('correct horse battery');
+    });
+    const create = tree.root.findAll(
+      (node) => node.props.label === 'Create wallet' && typeof node.props.onPress === 'function',
+    )[0];
+    await act(async () => {
+      await create?.props.onPress();
+    });
+    // The wallet context re-renders every screen once the wallet is saved.
+    act(() => tree.update(React.createElement(SetPasscode as React.ComponentType)));
+    await act(async () => {});
+
+    expect(mockWallet.createWallet).toHaveBeenCalledWith(PHRASE, 'correct horse battery', {
+      requireAuthentication: true,
+    });
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(wallet)');
+    expect(mockRouter.replace).not.toHaveBeenCalledWith('/(onboarding)/welcome');
+  });
+
+  it('starts over when opened with no phrase in progress', async () => {
+    render(SetPasscode as React.ComponentType);
+    await act(async () => {});
+    expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
   });
 });

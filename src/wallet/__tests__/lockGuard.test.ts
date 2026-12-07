@@ -7,6 +7,14 @@ describe('guardTarget', () => {
     expect(guardTarget('unlocked', ['send', '[symbol]'])).toBeNull();
   });
 
+  it('moves an unlocked wallet off the onboarding screens', () => {
+    // A wallet that was just created must not be left on the welcome screen,
+    // which would offer to create another one over it.
+    expect(guardTarget('unlocked', ['(onboarding)', 'welcome'])).toBe('/(wallet)');
+    expect(guardTarget('unlocked', ['(onboarding)', 'passcode'])).toBe('/(wallet)');
+    expect(guardTarget('unlocked', ['(onboarding)', 'unlock'])).toBe('/(wallet)');
+  });
+
   it('pulls a locked wallet off a screen pushed above the tabs', () => {
     // The security screen can be showing the recovery phrase. An auto-lock
     // that leaves it on screen has locked nothing.

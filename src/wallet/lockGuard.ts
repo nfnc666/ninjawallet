@@ -1,6 +1,6 @@
 import type { WalletStatus } from './WalletContext';
 
-export type GuardTarget = '/(onboarding)/unlock' | '/(onboarding)/welcome' | '/';
+export type GuardTarget = '/(onboarding)/unlock' | '/(onboarding)/welcome' | '/(wallet)' | '/';
 
 /**
  * Where the app has to be, given the wallet's state and where it currently is.
@@ -20,7 +20,10 @@ export function guardTarget(status: WalletStatus, segments: readonly string[]): 
 
   switch (status) {
     case 'unlocked':
-      return null;
+      // Onboarding is for a device without a wallet. Leaving an unlocked
+      // wallet on the welcome screen would offer to create another one over
+      // it, so it goes to the wallet instead.
+      return inOnboarding ? '/(wallet)' : null;
     case 'locked':
       // The gate and the unlock screen are where a locked wallet belongs.
       return atGate || inOnboarding ? null : '/(onboarding)/unlock';

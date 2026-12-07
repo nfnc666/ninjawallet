@@ -15,7 +15,11 @@ import { colors, radius, spacing, typography } from '@/theme';
  * so the phrase is not sitting on screen in a coffee shop or a screen share.
  */
 export default function BackupPhrase() {
-  const phrase = getDraftPhrase();
+  // Read once, when the screen opens. The draft is cleared the moment the
+  // wallet is saved, while this screen can still be mounted under the next
+  // one; reading it on every render sent a freshly created wallet back to
+  // the welcome screen.
+  const [phrase] = useState(getDraftPhrase);
   const words = useMemo(() => phrase?.split(' ') ?? [], [phrase]);
   const [revealed, setRevealed] = useState(false);
 
