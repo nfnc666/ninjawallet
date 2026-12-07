@@ -856,3 +856,18 @@ describe('set passcode', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/(onboarding)/welcome');
   });
 });
+
+describe('security', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Security = () => require('../security').default();
+
+  it('locks the wallet when asked to, rather than only showing the unlock screen', async () => {
+    const tree = render(Security as React.ComponentType);
+    await act(async () => {});
+    const lockNow = tree.root.findAll(
+      (node) => node.props.label === 'Lock now' && typeof node.props.onPress === 'function',
+    )[0];
+    act(() => lockNow?.props.onPress());
+    expect(mockWallet.lock).toHaveBeenCalledTimes(1);
+  });
+});

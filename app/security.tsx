@@ -27,7 +27,7 @@ import { colors, radius, spacing, typography } from '@/theme';
  * without it, would be a false statement about the wallet's protection.
  */
 export default function Security() {
-  const { biometricGate } = useWallet();
+  const { biometricGate, lock } = useWallet();
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsEnrolled, setBiometricsEnrolled] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -177,7 +177,12 @@ export default function Security() {
         <Button
           label="Lock now"
           variant="ghost"
-          onPress={() => router.replace('/(onboarding)/unlock')}
+          onPress={() => {
+            // Lock first: showing the unlock screen over a wallet that is
+            // still unlocked locks nothing — the phrase stayed in memory.
+            lock();
+            router.replace('/(onboarding)/unlock');
+          }}
         />
       </ScrollView>
     </ScreenBackground>
