@@ -6,8 +6,7 @@
 # means a build never starts by itself: each run costs build quota, and each
 # submission puts a binary in front of Apple.
 #
-# The `testflight` job type, rather than plain `submit`, because it can also
-# share the build with internal and external testing groups.
+# Expo Submit delivers the build to the internal testing group on this plan.
 name: TestFlight
 
 jobs:
@@ -21,9 +20,9 @@ jobs:
   submit_ios:
     name: Submit to TestFlight
     needs: [build_ios]
-    type: testflight
+    type: submit
     params:
       build_id: ${{ needs.build_ios.outputs.build_id }}
       profile: production
-      internal_groups:
+      groups:
         - Ninja Wallet Internal
