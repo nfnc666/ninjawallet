@@ -73,3 +73,39 @@ describe('assertSecureRandomAvailable', () => {
     expect(() => assertSecureRandomAvailable()).toThrow(/no secure random/i);
   });
 });
+
+describe('ethers random source', () => {
+  it('draws ethers.randomBytes from the platform CSPRNG, whatever loaded first', () => {
+    jest.resetModules();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('../ethersRandom');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { randomBytes } = require('ethers') as typeof import('ethers');
+    expect(Array.from(randomBytes(4))).toEqual([7, 7, 7, 7]);
+  });
+});
+
+describe('the entry file', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const fs = require('fs') as typeof import('fs');
+  const path = require('path') as typeof import('path');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const root = path.join(__dirname, '..', '..', '..');
+
+  it('is the app entry point', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    expect(pkg.main).toBe('index.js');
+  });
+
+  it('installs the random source before the router loads any screen', () => {
+    const lines = fs
+      .readFileSync(path.join(root, 'index.js'), 'utf8')
+      .split('\n')
+      .filter((line) => line.startsWith('import '));
+    expect(lines).toEqual([
+      "import './src/wallet/polyfills';",
+      "import './src/wallet/ethersRandom';",
+      "import 'expo-router/entry';",
+    ]);
+  });
+});
