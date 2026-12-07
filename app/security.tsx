@@ -97,8 +97,7 @@ export default function Security() {
               />
             </View>
             <Text style={styles.backupBody}>
-              Your 12-word recovery phrase is the only way back into this wallet. Nobody — not us,
-              not anyone — can restore it for you.
+              Your 12 words are the only way back in. Nobody can restore them for you.
             </Text>
           </LinearGradient>
         </Pressable>
@@ -140,7 +139,7 @@ export default function Security() {
         <FactRow
           icon="lock-closed"
           title="Secured with a passcode"
-          body="Always on. Your passcode is the key that encrypts the recovery phrase on this device — there is nothing to switch off."
+          body="Always on. It encrypts your recovery phrase on this device."
           state="on"
         />
 
@@ -149,12 +148,12 @@ export default function Security() {
           title="Face ID / fingerprint"
           body={
             biometricGate === true
-              ? 'On. The system checks your face or fingerprint before the encrypted key can be read. To change it, erase the wallet and restore from your phrase.'
+              ? 'On. Needed before the key can be read.'
               : biometricGate === false
                 ? !biometricsAvailable || !biometricsEnrolled
-                  ? 'Off. This device has no biometrics set up, so the key is protected by your passcode only.'
-                  : 'Off. The key is protected by your passcode only. To turn it on, erase the wallet and restore from your phrase.'
-                : 'Not recorded for this wallet. Treat it as off: the key is protected by your passcode.'
+                  ? 'Off. Not set up on this device.'
+                  : 'Off. To turn it on, restore the wallet from your phrase.'
+                : 'Off. Your passcode protects the key.'
           }
           state={biometricGate === true ? 'on' : 'off'}
         />
@@ -162,15 +161,14 @@ export default function Security() {
         <FactRow
           icon="git-branch"
           title="Legacy Bitcoin address"
-          body="Not derived by this build. Your Bitcoin address is native SegWit (BIP-84, bc1…), which every current wallet and exchange accepts."
+          body="Not used. Your address is native SegWit (bc1…), which every wallet accepts."
           state="off"
         />
 
         <Card style={styles.notice}>
           <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>
-            The wallet locks itself two minutes after you leave it, and the phrase is dropped from
-            memory when it does.
+            Locks itself two minutes after you leave the app.
           </Text>
         </Card>
 

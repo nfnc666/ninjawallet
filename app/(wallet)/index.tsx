@@ -160,6 +160,9 @@ export default function Portfolio() {
           </LinearGradient>
         </Rise>
 
+        {/* The four everyday actions. Sell, staking, NFTs and markets live in
+            the More tab, so this row stays calm instead of two rows of
+            differently sized buttons. */}
         <View style={styles.actions}>
           <ActionButton
             icon="arrow-up"
@@ -176,22 +179,7 @@ export default function Portfolio() {
             label="Swap"
             onPress={() => router.push('/(wallet)/swap')}
           />
-        </View>
-
-        <View style={styles.moreRow}>
           <ActionButton icon="card-outline" label="Buy" onPress={() => router.push('/buy')} />
-          <ActionButton
-            icon="cash-outline"
-            label="Sell"
-            onPress={() => router.push({ pathname: '/buy', params: { side: 'sell' } })}
-          />
-          <ActionButton icon="layers-outline" label="Stake" onPress={() => router.push('/stake')} />
-          <ActionButton icon="images-outline" label="NFTs" onPress={() => router.push('/nfts')} />
-          <ActionButton
-            icon="trending-up-outline"
-            label="Markets"
-            onPress={() => router.push('/market')}
-          />
         </View>
 
         <View style={styles.sectionHead}>
@@ -264,7 +252,9 @@ function ActionButton({
       pressedScale={0.94}
       style={styles.action}
     >
-      <Ionicons name={icon} size={20} color={colors.text} />
+      <View style={styles.actionCircle}>
+        <Ionicons name={icon} size={22} color={colors.text} />
+      </View>
       <Text style={styles.actionLabel}>{label}</Text>
     </PressableScale>
   );
@@ -334,19 +324,22 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    gap: spacing.md,
-  },
-  moreRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
+    justifyContent: 'space-between',
   },
   action: {
     flex: 1,
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.lg,
-    borderRadius: radius.card,
+  },
+  actionCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   actionPressed: {
     backgroundColor: colors.surfacePressed,

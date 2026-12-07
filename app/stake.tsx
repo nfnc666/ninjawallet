@@ -19,14 +19,14 @@ const OPTIONS = [
   {
     icon: 'server-outline',
     title: 'Run your own validator',
-    body: 'Requires 32 ETH and a machine that stays online. No third party holds your stake, and no one takes a cut.',
+    body: 'Needs 32 ETH and a machine that stays online. No one else holds your stake.',
     caveat: 'Downtime is penalised, and exiting takes days.',
     url: 'https://ethereum.org/en/staking/solo/',
   },
   {
     icon: 'water-outline',
     title: 'Liquid staking',
-    body: 'Deposit any amount and receive a token representing your stake, which stays tradeable while it earns.',
+    body: 'Any amount. You get a token for your stake that you can still trade.',
     caveat: 'You take on the protocol’s smart-contract risk, and the token can trade below the coin it represents.',
     url: 'https://ethereum.org/en/staking/pools/',
   },
@@ -58,9 +58,8 @@ export default function Stake() {
         <Card style={styles.notice}>
           <Ionicons name="warning-outline" size={20} color={colors.warning} />
           <Text style={styles.noticeText}>
-            Ninja Wallet does not stake for you. Every route below sends funds into someone
-            else&apos;s contract or custody, and this build is unaudited — it is not the software
-            that should be moving your stake. Read the trade-offs, then use a client you trust.
+            Ninja Wallet does not stake for you. Each route below hands your coins to someone
+            else&apos;s contract or custody.
           </Text>
         </Card>
 

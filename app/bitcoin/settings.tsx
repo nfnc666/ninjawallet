@@ -12,17 +12,17 @@ const ROWS = [
   {
     icon: 'layers-outline',
     title: 'Multiple addresses',
-    body: 'Off. This wallet receives on one address — the one under Receive — and reads its balance from there. Coins sent to another address of your phrase stay yours and recoverable, but are not shown here.',
+    body: 'Off. One address, the one under Receive. Coins on other addresses of your phrase stay yours.',
   },
   {
     icon: 'copy-outline',
     title: 'Legacy address',
-    body: 'Not derived. Your address is native SegWit (bc1q…), which every current wallet and exchange can pay. Coins on an old 1… or 3… address can be moved in with "Add Bitcoin from private keys".',
+    body: 'Not used. Your address is native SegWit (bc1q…). Old 1… or 3… coins can be moved in with a private key.',
   },
   {
     icon: 'git-branch-outline',
     title: 'Taproot address',
-    body: 'Not derived. Receiving on Taproot (bc1p…) is not offered. Coins on a Taproot address can still be moved in with a private key.',
+    body: 'Not used. Taproot (bc1p…) coins can be moved in with a private key.',
   },
 ] as const;
 

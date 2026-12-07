@@ -9,12 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader, TextField } from '@/components';
+import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/components';
 import {
   DEFAULT_SLIPPAGE_BPS,
   SLIPPAGE_OPTIONS,
@@ -195,11 +196,10 @@ function SwapForm() {
               <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
               <Text style={styles.noticeText}>
                 {unsupported
-                  ? `Swapping is not available on ${network.name} — aggregators do not route ` +
-                    'testnet liquidity. Switch to Ethereum in Settings to swap.'
-                  : 'Swapping needs a 0x API key. Set EXPO_PUBLIC_0X_API_KEY and restart. ' +
-                    'Until then this screen stays disabled rather than offering a button ' +
-                    'that cannot work.'}
+                  ? `Swapping is not available on ${network.name}. Switch to Ethereum in ` +
+                    'Settings to swap.'
+                  : 'Swapping is not available in this version yet. Your other features ' +
+                    'work as usual.'}
               </Text>
             </Card>
           ) : null}
@@ -366,18 +366,18 @@ function TokenCard({
       <Text style={styles.direction}>{direction}</Text>
       <View style={styles.swapRow}>
         {editable ? (
-          // The field takes what the selector leaves, never more: on a phone
-          // it used to push the token selector out of the card.
-          <View style={styles.amountSlot}>
-            <TextField
-              value={amount}
-              onChangeText={onAmountChange}
-              placeholder="0.0"
-              keyboardType="decimal-pad"
-              accessibilityLabel={`${direction} amount`}
-              style={styles.amountInput}
-            />
-          </View>
+          // A bare number, like the To side, rather than a boxed field inside
+          // the card. It takes what the selector leaves and never more.
+          <TextInput
+            value={amount}
+            onChangeText={onAmountChange}
+            placeholder="0.0"
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.gradient[0]}
+            keyboardType="decimal-pad"
+            accessibilityLabel={`${direction} amount`}
+            style={styles.amountInput}
+          />
         ) : (
           <Text style={styles.amount}>{amount === '' ? '0.0' : amount}</Text>
         )}
@@ -452,9 +452,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  amount: { ...typography.headline, color: colors.text, opacity: 0.55 },
-  amountSlot: { flex: 1, minWidth: 0 },
-  amountInput: { ...typography.headline },
+  amount: { ...typography.headline, flex: 1, color: colors.text, opacity: 0.55 },
+  amountInput: { ...typography.headline, flex: 1, minWidth: 0, padding: 0, color: colors.text },
   selector: {
     flexShrink: 0,
     flexDirection: 'row',

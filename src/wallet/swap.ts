@@ -125,7 +125,7 @@ export async function fetchSwapQuote(params: {
   }
   if (!isSwapConfigured()) {
     throw new SwapUnavailableError(
-      'Swapping needs a 0x API key. Set EXPO_PUBLIC_0X_API_KEY and restart.',
+      'Swapping is not available in this version yet.',
     );
   }
 

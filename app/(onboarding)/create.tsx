@@ -13,17 +13,17 @@ const POINTS = [
   {
     icon: 'key-outline',
     title: 'Your phrase is your wallet',
-    body: 'Twelve words that regenerate every key. Anyone who reads them owns your funds.',
+    body: 'Twelve words that unlock everything. Whoever has them owns your funds.',
   },
   {
     icon: 'cloud-offline-outline',
     title: 'It never leaves this device',
-    body: 'Ninja Wallet has no account and no server. Nothing is uploaded, so nothing can be handed over.',
+    body: 'No account, no server. Nothing is uploaded.',
   },
   {
     icon: 'warning-outline',
     title: 'Nobody can reset it',
-    body: 'Lose the phrase and the funds are gone. There is no support line that can recover them.',
+    body: 'Lose the phrase and the funds are gone. No one can recover it.',
   },
 ] as const;
 

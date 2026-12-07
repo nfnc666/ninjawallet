@@ -74,42 +74,6 @@ export default function Settings() {
       <ScreenHeader title="Settings" />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-        <Section title="Network">
-          {Object.values(NETWORKS).map((candidate) => (
-            <Pressable
-              key={candidate.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: candidate.id === network.id }}
-              onPress={() => handleNetwork(candidate.id)}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            >
-              <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>{candidate.name}</Text>
-                <Text style={styles.rowSubtitle}>
-                  {candidate.isMainnet ? 'Real funds' : 'Test funds, no value'}
-                </Text>
-              </View>
-              {candidate.id === network.id ? (
-                <Ionicons name="checkmark-circle" size={22} color={colors.positive} />
-              ) : null}
-            </Pressable>
-          ))}
-
-          {network.faucetUrl !== undefined ? (
-            <Pressable
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              onPress={() => Linking.openURL(network.faucetUrl as string)}
-              accessibilityRole="link"
-            >
-              <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>Get test coins</Text>
-                <Text style={styles.rowSubtitle}>Opens a {network.name} faucet</Text>
-              </View>
-              <Ionicons name="open-outline" size={20} color={colors.textMuted} />
-            </Pressable>
-          ) : null}
-        </Section>
-
         <Section title="Display">
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -250,9 +214,59 @@ export default function Settings() {
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
+
+          <Pressable
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            onPress={() => router.push('/privacy')}
+            accessibilityRole="button"
+          >
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>Privacy</Text>
+              <Text style={styles.rowSubtitle}>Nothing is collected about you</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          </Pressable>
         </Section>
 
-        <Button label="Erase wallet from this device" variant="ghost" onPress={handleErase} />
+        {/* Most people never change network, so it sits at the end rather than
+            leading the screen. */}
+        <Section title="Advanced · Network">
+          {Object.values(NETWORKS).map((candidate) => (
+            <Pressable
+              key={candidate.id}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: candidate.id === network.id }}
+              onPress={() => handleNetwork(candidate.id)}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            >
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>{candidate.name}</Text>
+                <Text style={styles.rowSubtitle}>
+                  {candidate.isMainnet ? 'Real funds' : 'Test funds, no value'}
+                </Text>
+              </View>
+              {candidate.id === network.id ? (
+                <Ionicons name="checkmark-circle" size={22} color={colors.positive} />
+              ) : null}
+            </Pressable>
+          ))}
+
+          {network.faucetUrl !== undefined ? (
+            <Pressable
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              onPress={() => Linking.openURL(network.faucetUrl as string)}
+              accessibilityRole="link"
+            >
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>Get test coins</Text>
+                <Text style={styles.rowSubtitle}>Opens a {network.name} faucet</Text>
+              </View>
+              <Ionicons name="open-outline" size={20} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </Section>
+
+        <Button label="Erase wallet from this device" variant="danger" onPress={handleErase} />
 
         <Text style={styles.disclaimer}>
           Ninja Wallet is unaudited software. Keys are generated and stored only on this device;

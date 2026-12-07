@@ -81,11 +81,6 @@ const LINKS = [
     label: 'Spotting crypto scams',
     url: 'https://ethereum.org/en/security/',
   },
-  {
-    icon: 'logo-github',
-    label: 'Report a bug',
-    url: 'https://github.com/nfnc666/ninjawallet/issues',
-  },
 ] as const;
 
 export default function Support() {

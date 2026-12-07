@@ -131,7 +131,7 @@ export default function Unlock() {
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
-        <Button label="Erase and start over" variant="ghost" onPress={handleForget} />
+        <Button label="Erase and start over" variant="danger" onPress={handleForget} />
       </View>
     </ScreenBackground>
   );

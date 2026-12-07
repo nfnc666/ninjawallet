@@ -92,7 +92,7 @@ describe('fetchSwapQuote', () => {
     // No EXPO_PUBLIC_0X_API_KEY is set in the test environment.
     expect(isSwapConfigured()).toBe(false);
     await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(SwapUnavailableError);
-    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(/API key/i);
+    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(/not available in this version/i);
   });
 
   it('refuses on a chain with no swap route', async () => {
