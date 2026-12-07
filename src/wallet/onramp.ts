@@ -25,7 +25,7 @@ export function rampAvailability(network: NetworkConfig): RampAvailability {
       available: false,
       reason:
         `${network.name} coins are free from a faucet and have no market, so there is nothing ` +
-        'to buy or sell. Switch to Ethereum in Settings.',
+        'to buy or sell. Pick a real network under Settings › Network.',
     };
   }
   return { available: true };

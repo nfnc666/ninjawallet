@@ -35,6 +35,10 @@ const SECTIONS = [
     body: 'Prices, transaction history, NFT data, swaps and fiat purchases are provided by third parties, each with their own terms and privacy practices. Querying them reveals your addresses to them. Swaps and purchases are transactions with those services, not with us.',
   },
   {
+    title: 'Fees',
+    body: 'Every transaction pays a network fee to the blockchain, never to us. Sending and receiving carry no app fee. A swap may include a Ninja Wallet fee of at most 1% of what you receive; when it applies, it is shown in the quote before you sign. Purchases through the fiat provider carry that provider\u2019s own fees.',
+  },
+  {
     title: 'Your responsibilities',
     body: 'Keep your recovery phrase offline and private. Never enter it into a website, an app, or a message to anyone claiming to be support. Verify addresses before sending. Keep your device and its operating system up to date.',
   },

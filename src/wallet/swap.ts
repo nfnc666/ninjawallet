@@ -163,7 +163,7 @@ export async function fetchSwapQuote(params: {
   }
   if (!networkSupportsSwap(networkId)) {
     throw new SwapUnavailableError(
-      `Swapping is not available on ${NETWORKS[networkId].name}. Switch to Ethereum in Settings.`,
+      `Swapping is not available on ${NETWORKS[networkId].name}. Pick a real network under Settings › Network.`,
     );
   }
   if (!isSwapConfigured()) {

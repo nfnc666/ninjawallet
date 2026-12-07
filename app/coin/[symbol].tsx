@@ -303,7 +303,7 @@ export default function CoinDetail() {
               ) : (
                 <Text style={[styles.onCardText, styles.testnetNote]}>
                   {network.name} coins are free and have no market, so there is no price to chart.
-                  Switch to Ethereum in Settings to see real prices.
+                  Pick a real network under Settings › Network to see real prices.
                 </Text>
               )}
             </LinearGradient>

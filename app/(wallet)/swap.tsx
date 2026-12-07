@@ -196,8 +196,8 @@ function SwapForm() {
               <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
               <Text style={styles.noticeText}>
                 {unsupported
-                  ? `Swapping is not available on ${network.name}. Switch to Ethereum in ` +
-                    'Settings to swap.'
+                  ? `Swapping is not available on ${network.name}. Pick a real network ` +
+                    'under Settings › Network to swap.'
                   : 'Swapping is not available in this version yet. Your other features ' +
                     'work as usual.'}
               </Text>
