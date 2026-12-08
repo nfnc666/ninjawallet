@@ -57,8 +57,8 @@ const FAQ = [
     a: 'That means the node could not be reached, not that funds are missing. Your balance lives on the chain, not in this app. Pull to refresh, and check the same address in a block explorer to confirm.',
   },
   {
-    q: 'Why does the app default to a testnet?',
-    a: 'Because this wallet has not been security-audited. Sepolia coins are free and worthless, so mistakes cost nothing while you try it out. Mainnet is one switch away in Settings, behind a warning.',
+    q: 'Can I try the app without real money?',
+    a: 'Yes. Under Settings › Network, switch to the Sepolia test network. Its coins are free and worthless, so mistakes cost nothing. This wallet has not been security-audited, so trying it there first is a good idea.',
   },
   {
     q: 'Can I use my phrase in another wallet?',

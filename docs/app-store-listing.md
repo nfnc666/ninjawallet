@@ -60,8 +60,8 @@ Finance. Secondary: Utilities.
 
 - Self-custody wallet; no account and no login. To test: tap "Create wallet",
   set a passcode, write down and confirm the recovery phrase.
-- The app starts on the Sepolia test network so nothing of value is needed to
-  review it. Real networks are under Settings › Network.
+- The app starts on Ethereum. To review sending without real funds, switch to
+  the Sepolia test network under Settings › Network.
 - No in-app purchase: buying crypto opens Transak, a licensed third party, in
   the browser. Swaps are executed on-chain through 0x.
 - The developer account is enrolled as an organization (Guideline 3.1.5(b)).

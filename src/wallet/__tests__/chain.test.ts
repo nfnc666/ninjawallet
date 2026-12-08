@@ -76,10 +76,10 @@ describe('NETWORKS', () => {
     expect(NETWORKS.ethereum.explorerTxUrl('0xabc')).toContain('//etherscan.io');
   });
 
-  it('starts on the one test network, and every other network is real money', () => {
+  it('starts on Ethereum, with one test network to try things out', () => {
     const testnets = Object.values(NETWORKS).filter((entry) => !entry.isMainnet);
     expect(testnets.map((entry) => entry.id)).toEqual(['sepolia']);
-    expect(DEFAULT_NETWORK_ID).toBe('sepolia');
+    expect(DEFAULT_NETWORK_ID).toBe('ethereum');
   });
 
   it('gives every network its own chain id, the registered one', () => {

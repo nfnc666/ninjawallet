@@ -35,9 +35,8 @@ decide or fill in. Nothing here is submitted automatically.
 4. **Age rating.** Answer the questionnaire; the privacy policy states the app
    is not intended for anyone under 18.
 5. **Support URL and privacy policy URL.** Both must be public web pages.
-6. **Network default.** The app starts on the Sepolia test network. Decide
-   before release whether that stays, and say so in the review notes so the
-   reviewer is not confused by test coins.
+6. **Network default.** Decided: the app starts on Ethereum. The Sepolia
+   test network stays available under Settings › Network.
 7. **Swap.** Needs a 0x API key set as an EAS environment variable
    (`EXPO_PUBLIC_0X_API_KEY`); without it the Swap tab says swapping is not
    available yet.
@@ -62,7 +61,8 @@ environment variables for the production build. The quote then shows a
 "Ninja Wallet fee" row before anything is signed. Before turning it on:
 mention the fee in the App Store description and the terms, and check with a
 tax adviser how this income is treated where you live. Plain sends carry no
-app fee; only the network fee applies.
+app fee; only the network fee applies. Decided by the owner: no fee on
+sending, for any coin.
 
 ## Ready-made material
 

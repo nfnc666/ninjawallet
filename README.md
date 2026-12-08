@@ -25,8 +25,8 @@ step and no Xcode or Android Studio. That is deliberate: a wallet nobody can
 start is a wallet nobody can check. `npm run ios` / `npm run android` open a
 simulator instead, if you have one.
 
-It starts on the Sepolia testnet. Get free test coins from the faucet linked in
-Settings and send one to yourself before trusting it with anything else.
+It starts on Ethereum. To try it without real money, switch to the Sepolia
+testnet under Settings › Network and get free test coins from a faucet.
 
 ## Building for TestFlight
 

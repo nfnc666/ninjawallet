@@ -24,7 +24,7 @@ const SECTIONS = [
   },
   {
     title: 'This software is unaudited',
-    body: 'It has not been reviewed by an independent security firm. It ships pointed at a test network on purpose. Using it with real funds is your decision and your risk, and you should not put in more than you are willing to lose.',
+    body: 'It has not been reviewed by an independent security firm. A test network with valueless coins is available under Settings › Network for trying it out. Using it with real funds is your decision and your risk, and you should not put in more than you are willing to lose.',
   },
   {
     title: 'No warranty',

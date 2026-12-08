@@ -1,9 +1,9 @@
 /**
  * Chains the wallet can talk to.
  *
- * Sepolia is the default on purpose: this wallet has not been audited, and a
- * bug on a testnet costs nothing. Mainnet is reachable but the UI makes the
- * user turn it on deliberately (Settings → Network) and warns while it is on.
+ * The wallet starts on Ethereum, the owner's decision for the store release.
+ * Sepolia stays in the picker (Settings → Network) for trying things out with
+ * coins that have no value.
  */
 export interface NetworkConfig {
   readonly id: NetworkId;
@@ -132,4 +132,4 @@ export const NETWORKS: Record<NetworkId, NetworkConfig> = {
   },
 };
 
-export const DEFAULT_NETWORK_ID: NetworkId = 'sepolia';
+export const DEFAULT_NETWORK_ID: NetworkId = 'ethereum';
