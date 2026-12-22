@@ -418,7 +418,9 @@ function TokenCard({
             style={styles.amountInput}
           />
         ) : (
-          <Text style={styles.amount}>{amount === '' ? '0.0' : amount}</Text>
+          <Text style={[styles.amount, amount !== '' && styles.amountFilled]}>
+            {amount === '' ? '0.0' : amount}
+          </Text>
         )}
 
         <Pressable accessibilityRole="button" onPress={onPick} style={styles.selector}>
@@ -518,6 +520,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   amount: { ...typography.headline, flex: 1, color: colors.text, opacity: 0.55 },
+  amountFilled: { opacity: 1 },
   amountInput: { ...typography.headline, flex: 1, minWidth: 0, padding: 0, color: colors.text },
   selector: {
     flexShrink: 0,

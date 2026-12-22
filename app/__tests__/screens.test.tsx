@@ -524,6 +524,40 @@ describe('tokens on mainnet', () => {
     expect(textOf(tree.root)).toMatch(/\$272\.73 \(\s*9\.16%\) today/);
   });
 
+  it('shows each coin’s market price and daily move under its name', async () => {
+    mockMarkets.coins = [{ id: 'ethereum', changePercent24h: 4.4 }];
+    const tree = render(Portfolio as React.ComponentType);
+    await act(async () => {});
+    mockMarkets.coins = [];
+    const text = textOf(tree.root);
+    expect(text).toContain('$2,000.00');
+    expect(text).toMatch(/\+\s*4\.40%/);
+  });
+
+  it('greets a wallet that holds nothing with ways to add coins', () => {
+    mockBalance.value = 0n;
+    mockTokens.balances = { USDC: 0n, USDT: 0n, DAI: 0n, WETH: 0n };
+    mockBitcoin.balance = { confirmed: 0n, pending: 0n, txCount: 0 };
+    const tree = render(Portfolio as React.ComponentType);
+    expect(textOf(tree.root)).toContain('Your wallet is ready');
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Buy crypto' }).props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith('/buy');
+  });
+
+  it('does not call a wallet empty while a balance is still unread, or when it holds coins', () => {
+    // Holding coins: the default fixtures.
+    expect(textOf(render(Portfolio as React.ComponentType).root)).not.toContain(
+      'Your wallet is ready',
+    );
+    // Everything read is zero, but the token balances have not arrived.
+    mockBalance.value = 0n;
+    mockTokens.balances = {};
+    mockBitcoin.balance = { confirmed: 0n, pending: 0n, txCount: 0 };
+    expect(textOf(render(Portfolio as React.ComponentType).root)).not.toContain(
+      'Your wallet is ready',
+    );
+  });
+
   it('shows no daily move when one holding has none, rather than a partial figure', async () => {
     mockMarkets.coins = [{ id: 'ethereum', changePercent24h: 10 }];
     const tree = render(Portfolio as React.ComponentType);
@@ -1110,5 +1144,48 @@ describe('network picker', () => {
     const tree = render(Picker as React.ComponentType);
     press(tree, 'Polygon');
     expect(mockWallet.setNetwork).toHaveBeenCalledWith('polygon');
+  });
+});
+
+describe('swap', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Swap = () => require('../(wallet)/swap').default();
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockTokens.balances = { USDC: parseUnits('250', 6) };
+    global.fetch = jest.fn() as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const typeAmount = (tree: TestRenderer.ReactTestRenderer, amount: string) =>
+    act(() => tree.root.findByProps({ accessibilityLabel: 'From amount' }).props.onChangeText(amount));
+  const pressQuote = async (tree: TestRenderer.ReactTestRenderer) => {
+    await act(async () => {
+      tree.root.findByProps({ label: 'Get quote' }).props.onPress();
+    });
+  };
+
+  it('shows what the wallet holds of the coin being sold', () => {
+    expect(textOf(render(Swap as React.ComponentType).root)).toContain('Balance: 1.5 ETH');
+  });
+
+  it('refuses an amount above the balance before asking for a quote', async () => {
+    const tree = render(Swap as React.ComponentType);
+    typeAmount(tree, '2');
+    await pressQuote(tree);
+    expect(textOf(tree.root)).toContain('You only have 1.5 ETH.');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('offers Max for a token but not for the coin that pays the network fee', () => {
+    const tree = render(Swap as React.ComponentType);
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Use maximum' })).toHaveLength(0);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Swap direction' }).props.onPress());
+    act(() => tree.root.findAllByProps({ accessibilityLabel: 'Use maximum' })[0]?.props.onPress());
+    expect(tree.root.findByProps({ accessibilityLabel: 'From amount' }).props.value).toBe('250');
   });
 });

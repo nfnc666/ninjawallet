@@ -274,6 +274,7 @@ export default function Portfolio() {
                 <Pressable
                   style={[styles.fundButton, styles.fundButtonPrimary]}
                   accessibilityRole="button"
+                  accessibilityLabel="Buy crypto"
                   onPress={() => router.push('/buy')}
                 >
                   <Text style={styles.fundButtonPrimaryText}>Buy crypto</Text>
