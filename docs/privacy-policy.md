@@ -24,7 +24,7 @@ To show balances and send transactions, the app asks public blockchain services 
 | Blockscout | blockscout.com | Transaction and token history, NFTs |
 | mempool.space | mempool.space | Bitcoin balance, history, fees and sending transactions |
 | CoinGecko | coingecko.com | Prices, charts and markets |
-| 0x | 0x.org | Swap quotes, only when you ask for one |
+| KyberSwap | kyberswap.com | Swap quotes, only when you ask for one |
 | IPFS gateway | ipfs.io | NFT images |
 
 ### Services that open in your browser

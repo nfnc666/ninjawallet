@@ -29,7 +29,9 @@ import {
   slippagePercent,
   type SwapQuote,
 } from '@/wallet/swap';
-import { networkSupportsSwap, tokensForNetwork, type Token } from '@/wallet/tokens';
+import { isNativeToken, networkSupportsSwap, tokensForNetwork, type Token } from '@/wallet/tokens';
+import { useBalance } from '@/wallet/useBalance';
+import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { Pop } from '@/motion';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -73,11 +75,25 @@ function SwapForm() {
     setError(null);
   };
 
+  const native = useBalance(network, addresses?.evm ?? null);
+  const held = useTokenBalances(network, addresses?.evm ?? null);
+  /** What the wallet holds of a token, or null while that is unread. */
+  const balanceOf = (token: Token | null): bigint | null => {
+    if (token === null) return null;
+    return isNativeToken(token) ? native.value : (held.balances[token.symbol] ?? null);
+  };
+  const sellBalance = balanceOf(sellToken);
+
   const handleQuote = async () => {
     if (sellToken === null || buyToken === null || addresses === null) return;
     setBusy(true);
     setError(null);
     try {
+      // Checked here rather than left to the chain: a quote for more than the
+      // wallet holds can only end in a failed transaction.
+      if (sellBalance !== null && parseTokenAmount(amount, sellToken) > sellBalance) {
+        throw new Error(`You only have ${formatTokenAmount(sellBalance, sellToken)} ${sellToken.symbol}.`);
+      }
       const next = await fetchSwapQuote({
         networkId: network.id,
         sellToken,
@@ -214,6 +230,17 @@ function SwapForm() {
               invalidate();
             }}
             onPick={() => setPicking('sell')}
+            balance={sellBalance}
+            onMax={
+              // The native coin also pays the network fee, so "all of it"
+              // cannot be sold; the button is offered for tokens only.
+              sellToken !== null && !isNativeToken(sellToken) && sellBalance !== null && sellBalance > 0n
+                ? () => {
+                    setAmount(formatTokenAmount(sellBalance, sellToken, sellToken.decimals));
+                    invalidate();
+                  }
+                : undefined
+            }
           />
 
           <View style={styles.flipRow}>
@@ -246,6 +273,7 @@ function SwapForm() {
               quote !== null ? formatTokenAmount(quote.buyAmount, quote.buyToken) : ''
             }
             onPick={() => setPicking('buy')}
+            balance={balanceOf(buyToken)}
           />
 
           <View style={styles.slippage}>
@@ -359,7 +387,12 @@ function TokenCard({
   editable,
   onAmountChange,
   onPick,
+  balance,
+  onMax,
 }: {
+  /** What the wallet holds of this token; omitted or null while unread. */
+  balance?: bigint | null;
+  onMax?: () => void;
   direction: string;
   token: Token | null;
   amount: string;
@@ -394,6 +427,18 @@ function TokenCard({
           <Ionicons name="chevron-down" size={16} color={colors.text} />
         </Pressable>
       </View>
+      {token !== null && balance !== null && balance !== undefined ? (
+        <View style={styles.balanceRow}>
+          <Text style={styles.balanceText}>
+            Balance: {formatTokenAmount(balance, token)} {token.symbol}
+          </Text>
+          {onMax !== undefined ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Use maximum" hitSlop={8} onPress={onMax}>
+              <Text style={styles.maxText}>Max</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -448,6 +493,20 @@ function QuoteRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  balanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  balanceText: {
+    ...typography.caption,
+    color: colors.textMuted,
+  },
+  maxText: {
+    ...typography.caption,
+    fontWeight: '700',
+    color: colors.gradient[1],
+  },
   flex: { flex: 1 },
   body: { gap: spacing.md, paddingBottom: spacing.xxl },
   swapCard: { gap: spacing.md, padding: spacing.xl },

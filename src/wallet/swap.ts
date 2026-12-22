@@ -2,6 +2,7 @@ import {
   Contract,
   formatUnits,
   getAddress,
+  Interface,
   isAddress,
   parseUnits,
   type TransactionResponse,
@@ -14,28 +15,86 @@ import { NETWORKS, type NetworkId } from './networks';
 import { isNativeToken, networkSupportsSwap, type Token } from './tokens';
 
 /**
- * Swapping through the 0x aggregator.
+ * Swapping through the KyberSwap aggregator.
  *
- * 0x needs an API key, so there is no keyless default here the way there is for
- * prices and history. Without EXPO_PUBLIC_0X_API_KEY the screen says what is
- * missing instead of offering a button that cannot work — a swap that fails
- * halfway can leave a token approved to a spender for nothing.
+ * Its public API needs no key, so swapping works in every build. The service
+ * finds the route and writes the calldata; this module does not take its word
+ * for what that calldata does. Before a quote is shown, the transaction is
+ * decoded and checked: it must go to the pinned router, sell and buy exactly
+ * the two tokens asked for, pay the output to the wallet itself, carry a
+ * minimum no lower than the chosen slippage allows, and pay a fee to nobody
+ * but the configured operator.
  */
-const SWAP_API_URL = process.env.EXPO_PUBLIC_0X_API_URL ?? 'https://api.0x.org';
-const SWAP_API_KEY = process.env.EXPO_PUBLIC_0X_API_KEY;
+const SWAP_API_URL = process.env.EXPO_PUBLIC_SWAP_API_URL ?? 'https://aggregator-api.kyberswap.com';
+/** Identifies the app to the service, as its documentation asks. Not a secret. */
+const SWAP_CLIENT_ID = 'ninjawallet';
+
+/** The service's name for each network that can swap. */
+const SWAP_CHAINS: Partial<Record<NetworkId, string>> = {
+  ethereum: 'ethereum',
+  arbitrum: 'arbitrum',
+  base: 'base',
+  optimism: 'optimism',
+  polygon: 'polygon',
+};
 
 /**
- * 0x's AllowanceHolder on Ethereum mainnet, from docs.0x.org (core concepts,
- * contracts). Every quote from the allowance-holder endpoint sends its
- * transaction here and asks for approvals to it. The API response is not
- * trusted to say so: a tampered or misconfigured endpoint (the URL can be
- * overridden) could otherwise name a contract that takes the approved tokens.
+ * KyberSwap's MetaAggregationRouterV2, the same address on every network
+ * above. Swaps are sent here and token approvals are granted to it. The API
+ * response is not trusted to say so: a tampered or misconfigured endpoint (the
+ * URL can be overridden) could otherwise name a contract that takes the
+ * approved tokens.
  */
-export const ALLOWANCE_HOLDER = '0x0000000000001fF3684f28c67538d4D072C22734';
+export const SWAP_ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5';
 
-function isAllowanceHolder(address: string): boolean {
-  return address.toLowerCase() === ALLOWANCE_HOLDER.toLowerCase();
+function isRouter(address: string): boolean {
+  return address.toLowerCase() === SWAP_ROUTER.toLowerCase();
 }
+
+const SWAP_DESCRIPTION =
+  '(address srcToken,address dstToken,address[] srcReceivers,uint256[] srcAmounts,' +
+  'address[] feeReceivers,uint256[] feeAmounts,address dstReceiver,uint256 amount,' +
+  'uint256 minReturnAmount,uint256 flags,bytes permit)';
+const SWAP_EXECUTION = `(address callTarget,address approveTarget,bytes targetData,${SWAP_DESCRIPTION} desc,bytes clientData)`;
+
+/** The router's three swap entry points; calldata for anything else is refused. */
+const ROUTER_INTERFACE = new Interface([
+  `function swap(${SWAP_EXECUTION} execution) payable returns (uint256,uint256)`,
+  `function swapGeneric(${SWAP_EXECUTION} execution) payable returns (uint256,uint256)`,
+  `function swapSimpleMode(address caller,${SWAP_DESCRIPTION} desc,bytes executorData,bytes clientData) returns (uint256,uint256)`,
+]);
+
+interface SwapDescription {
+  srcToken: string;
+  dstToken: string;
+  feeReceivers: string[];
+  feeAmounts: bigint[];
+  dstReceiver: string;
+  amount: bigint;
+  minReturnAmount: bigint;
+}
+
+/** What the calldata commits to, or null when it is not a router swap. */
+function decodeSwap(data: string): SwapDescription | null {
+  try {
+    const parsed = ROUTER_INTERFACE.parseTransaction({ data });
+    if (parsed === null) return null;
+    const desc = parsed.name === 'swapSimpleMode' ? parsed.args[1] : parsed.args[0].desc;
+    return {
+      srcToken: desc.srcToken as string,
+      dstToken: desc.dstToken as string,
+      feeReceivers: [...(desc.feeReceivers as string[])],
+      feeAmounts: [...(desc.feeAmounts as bigint[])],
+      dstReceiver: desc.dstReceiver as string,
+      amount: desc.amount as bigint,
+      minReturnAmount: desc.minReturnAmount as bigint,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Slippage choices, in basis points. 100 bps = 1%. */
 export const SLIPPAGE_OPTIONS = [50, 100, 300] as const;
@@ -85,8 +144,9 @@ const OPERATOR_FEE = readOperatorFee(
   process.env.EXPO_PUBLIC_SWAP_FEE_BPS,
 );
 
+/** Kept for the screen: swapping needs no setup any more. */
 export function isSwapConfigured(): boolean {
-  return typeof SWAP_API_KEY === 'string' && SWAP_API_KEY.length > 0;
+  return true;
 }
 
 export interface SwapQuote {
@@ -121,12 +181,22 @@ export function assertSlippage(bps: number): void {
   }
 }
 
-interface RawQuote {
-  buyAmount?: unknown;
-  minBuyAmount?: unknown;
-  transaction?: { to?: unknown; data?: unknown; value?: unknown; gas?: unknown } | null;
-  issues?: { allowance?: { actual?: unknown; spender?: unknown } | null } | null;
-  liquidityAvailable?: unknown;
+interface RawRoute {
+  code?: unknown;
+  message?: unknown;
+  data?: { routeSummary?: unknown; routerAddress?: unknown } | null;
+}
+
+interface RawBuild {
+  code?: unknown;
+  message?: unknown;
+  data?: {
+    amountOut?: unknown;
+    data?: unknown;
+    routerAddress?: unknown;
+    transactionValue?: unknown;
+    gas?: unknown;
+  } | null;
 }
 
 function toBigInt(value: unknown, field: string): bigint {
@@ -136,12 +206,24 @@ function toBigInt(value: unknown, field: string): bigint {
   throw new SwapUnavailableError(`Quote is missing a usable ${field}.`);
 }
 
+async function readJson<T>(response: Response): Promise<T> {
+  // The keyless service limits requests per address; it clears on its own.
+  if (response.status === 429) {
+    throw new SwapUnavailableError('The swap service is busy. Try again in a moment.');
+  }
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new SwapUnavailableError(`Quote service returned ${response.status}.`);
+  }
+}
+
 /**
- * Asks the aggregator to price a swap.
+ * Asks the aggregator to price a swap and build its transaction.
  *
- * Refuses rather than guessing when the response is incomplete: a quote whose
- * `minBuyAmount` cannot be read has no floor, and signing that means agreeing
- * to any output at all.
+ * Refuses rather than guessing when the answer is incomplete or does not match
+ * what was asked for: every check below is something the user would otherwise
+ * be signing on trust.
  */
 export async function fetchSwapQuote(params: {
   networkId: NetworkId;
@@ -152,80 +234,135 @@ export async function fetchSwapQuote(params: {
   slippageBps?: number;
   /** The operator's cut. Defaults to the build's configuration; null for none. */
   operatorFee?: OperatorFee | null;
+  /** Reads the current allowance; replaceable so tests need no node. */
+  allowanceOf?: typeof readAllowance;
 }): Promise<SwapQuote> {
   const { networkId, sellToken, buyToken, sellAmount, taker } = params;
   const slippageBps = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
 
   assertSlippage(slippageBps);
   if (sellAmount <= 0n) throw new Error('Amount must be greater than zero.');
-  if (sellToken.address.toLowerCase() === buyToken.address.toLowerCase()) {
+  if (sameAddress(sellToken.address, buyToken.address)) {
     throw new Error('Pick two different tokens.');
   }
-  if (!networkSupportsSwap(networkId)) {
+  const chain = SWAP_CHAINS[networkId];
+  if (!networkSupportsSwap(networkId) || chain === undefined) {
     throw new SwapUnavailableError(
       `Swapping is not available on ${NETWORKS[networkId].name}. Pick a real network under Settings › Network.`,
     );
   }
-  if (!isSwapConfigured()) {
+
+  const operatorFee = params.operatorFee === undefined ? OPERATOR_FEE : params.operatorFee;
+  const query = new URLSearchParams({
+    tokenIn: sellToken.address,
+    tokenOut: buyToken.address,
+    amountIn: sellAmount.toString(),
+  });
+  if (operatorFee !== null) {
+    query.set('feeReceiver', operatorFee.recipient);
+    query.set('feeAmount', String(operatorFee.bps));
+    query.set('isInBps', 'true');
+    // Taken from what is bought, so the amount sold is exactly what was typed.
+    query.set('chargeFeeBy', 'currency_out');
+  }
+
+  const base = `${SWAP_API_URL}/${chain}/api/v1`;
+  const headers = { accept: 'application/json', 'x-client-id': SWAP_CLIENT_ID };
+
+  const routeResponse = await fetch(`${base}/routes?${query}`, { headers });
+  const route = await readJson<RawRoute>(routeResponse);
+  if (!routeResponse.ok || route.code !== 0 || route.data == null) {
+    // The service answers an unroutable pair or amount with an error code.
+    if (routeResponse.ok || routeResponse.status === 400 || routeResponse.status === 404) {
+      throw new SwapUnavailableError('No route with enough liquidity for that amount.');
+    }
+    throw new SwapUnavailableError(`Quote service returned ${routeResponse.status}.`);
+  }
+  if (route.data.routeSummary == null || typeof route.data.routeSummary !== 'object') {
+    throw new SwapUnavailableError('Quote did not include a route.');
+  }
+
+  const buildResponse = await fetch(`${base}/route/build`, {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      routeSummary: route.data.routeSummary,
+      sender: taker,
+      recipient: taker,
+      slippageTolerance: slippageBps,
+    }),
+  });
+  const built = await readJson<RawBuild>(buildResponse);
+  if (!buildResponse.ok || built.code !== 0 || built.data == null) {
     throw new SwapUnavailableError(
-      'Swapping is not available in this version yet.',
+      buildResponse.ok
+        ? 'The route could not be turned into a transaction. Try again.'
+        : `Quote service returned ${buildResponse.status}.`,
     );
   }
 
-  const query = new URLSearchParams({
-    chainId: String(NETWORKS[networkId].chainId),
-    sellToken: sellToken.address,
-    buyToken: buyToken.address,
-    sellAmount: sellAmount.toString(),
-    taker,
-    slippageBps: String(slippageBps),
-  });
-  const operatorFee = params.operatorFee === undefined ? OPERATOR_FEE : params.operatorFee;
-  if (operatorFee !== null) {
-    query.set('swapFeeRecipient', operatorFee.recipient);
-    query.set('swapFeeBps', String(operatorFee.bps));
-    // Taken from what is bought, so the amount sold is exactly what was typed.
-    query.set('swapFeeToken', buyToken.address);
-  }
-
-  const response = await fetch(`${SWAP_API_URL}/swap/allowance-holder/quote?${query}`, {
-    headers: {
-      accept: 'application/json',
-      '0x-api-key': SWAP_API_KEY as string,
-      '0x-version': 'v2',
-    },
-  });
-
-  if (!response.ok) {
-    throw new SwapUnavailableError(`Quote service returned ${response.status}.`);
-  }
-
-  const raw = (await response.json()) as RawQuote;
-
-  if (raw.liquidityAvailable === false) {
-    throw new SwapUnavailableError('No route with enough liquidity for that amount.');
-  }
-  if (raw.transaction == null || typeof raw.transaction.to !== 'string'
-    || typeof raw.transaction.data !== 'string') {
+  const raw = built.data;
+  if (typeof raw.routerAddress !== 'string' || typeof raw.data !== 'string') {
     throw new SwapUnavailableError('Quote did not include a transaction to sign.');
   }
-
-  if (!isAllowanceHolder(raw.transaction.to)) {
+  if (!isRouter(raw.routerAddress)) {
     throw new SwapUnavailableError('Quote targets an unknown contract — refusing to sign it.');
   }
 
-  const buyAmount = toBigInt(raw.buyAmount, 'output amount');
-  const minBuyAmount = toBigInt(raw.minBuyAmount, 'minimum output');
+  const swap = decodeSwap(raw.data);
+  if (swap === null) {
+    throw new SwapUnavailableError('Quote carries a transaction this wallet cannot read — refusing it.');
+  }
+  if (
+    !sameAddress(swap.srcToken, sellToken.address) ||
+    !sameAddress(swap.dstToken, buyToken.address) ||
+    swap.amount !== sellAmount
+  ) {
+    throw new SwapUnavailableError('Quote does not match what was asked for — refusing to sign it.');
+  }
+  if (!sameAddress(swap.dstReceiver, taker)) {
+    throw new SwapUnavailableError('Quote would pay someone else — refusing to sign it.');
+  }
 
-  // A floor above the expected output is incoherent; refuse rather than sign it.
-  if (minBuyAmount > buyAmount) {
+  // Nobody is paid a fee except the operator this build names, and no more
+  // than the share it names.
+  const feeIsExpected =
+    operatorFee === null
+      ? swap.feeReceivers.length === 0 && swap.feeAmounts.length === 0
+      : swap.feeReceivers.length === 1 &&
+        swap.feeAmounts.length === 1 &&
+        sameAddress(swap.feeReceivers[0] as string, operatorFee.recipient) &&
+        swap.feeAmounts[0] === BigInt(operatorFee.bps);
+  if (!feeIsExpected) {
+    throw new SwapUnavailableError('Quote carries a fee this wallet did not ask for — refusing it.');
+  }
+
+  const buyAmount = toBigInt(raw.amountOut, 'output amount');
+  const minBuyAmount = swap.minReturnAmount;
+
+  // The floor is read from the calldata itself. It must sit at or under the
+  // expected output, and no lower than the chosen slippage allows.
+  const lowestAllowed = (buyAmount * BigInt(10_000 - slippageBps)) / 10_000n;
+  if (minBuyAmount > buyAmount || minBuyAmount + 1n < lowestAllowed || minBuyAmount === 0n) {
     throw new SwapUnavailableError('Quote is inconsistent — refusing to sign it.');
   }
 
-  const allowance = raw.issues?.allowance ?? null;
-  const spender = typeof allowance?.spender === 'string' ? allowance.spender : null;
-  if (spender !== null && !isAllowanceHolder(spender)) {
-    throw new SwapUnavailableError('Quote asks to approve an unknown contract — refusing it.');
+  // Selling the native coin sends exactly that much with the call; selling a
+  // token sends none.
+  const value = toBigIntOrZero(raw.transactionValue);
+  if (value !== (isNativeToken(sellToken) ? sellAmount : 0n)) {
+    throw new SwapUnavailableError('Quote sends the wrong amount — refusing to sign it.');
+  }
+
+  let allowanceShortfall: bigint | null = null;
+  if (!isNativeToken(sellToken)) {
+    const granted = await (params.allowanceOf ?? readAllowance)({
+      networkId,
+      token: sellToken,
+      owner: taker,
+      spender: SWAP_ROUTER,
+    });
+    if (granted < sellAmount) allowanceShortfall = sellAmount;
   }
 
   return {
@@ -236,13 +373,13 @@ export async function fetchSwapQuote(params: {
     minBuyAmount,
     slippageBps,
     operatorFeeBps: operatorFee?.bps ?? 0,
-    allowanceTarget: isNativeToken(sellToken) ? null : spender,
-    allowanceShortfall: allowance !== null && spender !== null ? sellAmount : null,
+    allowanceTarget: isNativeToken(sellToken) ? null : SWAP_ROUTER,
+    allowanceShortfall,
     transaction: {
-      to: raw.transaction.to,
-      data: raw.transaction.data,
-      value: toBigIntOrZero(raw.transaction.value),
-      gas: tryBigInt(raw.transaction.gas),
+      to: SWAP_ROUTER,
+      data: raw.data,
+      value,
+      gas: tryBigInt(raw.gas),
     },
     rate: impliedRate(sellAmount, buyAmount, sellToken, buyToken),
   };
@@ -354,7 +491,9 @@ export async function executeSwap(params: {
     to: quote.transaction.to,
     data: quote.transaction.data,
     value: quote.transaction.value,
-    ...(quote.transaction.gas !== null ? { gasLimit: quote.transaction.gas } : {}),
+    // No gas limit is passed: estimating it runs the swap against the current
+    // chain state first, so a trade that would revert is refused before it
+    // costs anything.
     chainId: NETWORKS[networkId].chainId,
   });
 }

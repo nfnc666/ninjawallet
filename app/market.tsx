@@ -142,7 +142,7 @@ function MarketRow({ coin, currency }: { coin: MarketCoin; currency: 'usd' | 'eu
 
   return (
     <View style={styles.row}>
-      <CoinIcon symbol={coin.symbol} size={36} />
+      <CoinIcon symbol={coin.symbol} size={36} imageUri={coin.image ?? undefined} />
 
       <View style={styles.rowText}>
         <View style={styles.rowLeft}>

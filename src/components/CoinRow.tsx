@@ -14,6 +14,12 @@ interface CoinRowProps {
   value?: string;
   /** Percentage change; positive renders teal with an up arrow. */
   changePercent?: number;
+  /**
+   * Market price with its 24-hour move, shown under the name in place of the
+   * balance; the balance then moves under the value on the right.
+   */
+  price?: string;
+  priceChangePercent?: number | null;
   /** Shown instead of the value when the asset is not fully supported yet. */
   note?: string;
   onPress?: () => void;
@@ -29,6 +35,8 @@ export function CoinRow({
   balance,
   value,
   changePercent,
+  price,
+  priceChangePercent,
   note,
   onPress,
 }: CoinRowProps) {
@@ -48,7 +56,24 @@ export function CoinRow({
       <View style={styles.text}>
         <View style={styles.left}>
           <Text style={styles.name}>{name}</Text>
-          {balance ? <Text style={styles.balance}>{balance}</Text> : null}
+          {price !== undefined ? (
+            <View style={styles.priceLine}>
+              <Text style={styles.balance}>{price}</Text>
+              {priceChangePercent !== undefined && priceChangePercent !== null ? (
+                <Text
+                  style={[
+                    styles.change,
+                    { color: priceChangePercent >= 0 ? colors.positive : colors.negative },
+                  ]}
+                >
+                  {priceChangePercent >= 0 ? '+' : '−'}
+                  {Math.abs(priceChangePercent).toFixed(2)}%
+                </Text>
+              ) : null}
+            </View>
+          ) : balance ? (
+            <Text style={styles.balance}>{balance}</Text>
+          ) : null}
         </View>
 
         <View style={styles.right}>
@@ -58,6 +83,7 @@ export function CoinRow({
             </Text>
           ) : null}
           {value ? <Text style={styles.value}>{value}</Text> : null}
+          {price !== undefined && balance ? <Text style={styles.balance}>{balance}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
         </View>
       </View>
@@ -92,6 +118,11 @@ const styles = StyleSheet.create({
     gap: 2,
     alignItems: 'flex-end',
     flexShrink: 0,
+  },
+  priceLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   name: {
     ...typography.body,

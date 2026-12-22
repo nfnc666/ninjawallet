@@ -24,7 +24,7 @@ WHAT YOU CAN DO
 • Hold and send ETH, POL, USDC, USDT, DAI and WETH on Ethereum, Arbitrum One,
   Base, Optimism and Polygon
 • Hold, send and receive Bitcoin (native SegWit)
-• Swap tokens through the 0x aggregator, with the minimum you will receive
+• Swap tokens through the KyberSwap aggregator, with the minimum you will receive
   shown before you sign
 • Buy and sell through Transak, opened in your browser
 • Follow prices, 24-hour moves and charts in your own currency
@@ -63,7 +63,7 @@ Finance. Secondary: Utilities.
 - The app starts on Ethereum. To review sending without real funds, switch to
   the Sepolia test network under Settings › Network.
 - No in-app purchase: buying crypto opens Transak, a licensed third party, in
-  the browser. Swaps are executed on-chain through 0x.
+  the browser. Swaps are executed on-chain through KyberSwap.
 - The developer account is enrolled as an organization (Guideline 3.1.5(b)).
   <- only true once you have done this
 

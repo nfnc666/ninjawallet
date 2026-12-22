@@ -37,9 +37,7 @@ decide or fill in. Nothing here is submitted automatically.
 5. **Support URL and privacy policy URL.** Both must be public web pages.
 6. **Network default.** Decided: the app starts on Ethereum. The Sepolia
    test network stays available under Settings › Network.
-7. **Swap.** Needs a 0x API key set as an EAS environment variable
-   (`EXPO_PUBLIC_0X_API_KEY`); without it the Swap tab says swapping is not
-   available yet.
+7. **Swap.** Works without any key, through the KyberSwap aggregator.
 8. **Fiat purchases.** "Buy" and "Sell" open Transak in the browser. Check
    that this is allowed in every country you release in.
 9. **Screenshots and description.** Required sizes for the iPhone 6.9" class.

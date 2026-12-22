@@ -99,6 +99,12 @@ export default function Portfolio() {
   const nativeAmount = balance.value;
   const nativeFiat = showFiat && holdings.length > 0 ? total : null;
   const loading = balance.loading || bitcoin.loading || tokens.loading;
+  // Every balance was read and every one is zero: a new wallet, on a network
+  // where coins can be bought. Nothing is claimed while a balance is unread.
+  const isEmpty =
+    showFiat &&
+    holdings.length === assets.length &&
+    holdings.every((holding) => holding.amount === 0n);
   const refreshAll = () => {
     balance.refresh();
     bitcoin.refresh();
@@ -254,6 +260,36 @@ export default function Portfolio() {
           <ActionButton icon="card-outline" label="Buy" onPress={() => router.push('/buy')} />
         </View>
 
+        {isEmpty ? (
+          <Rise delay={80}>
+            <View style={styles.fund} accessibilityRole="summary">
+              <View style={styles.fundText}>
+                <Text style={styles.fundTitle}>Your wallet is ready</Text>
+                <Text style={styles.fundBody}>
+                  Add your first coins: buy with a card, or receive from another wallet or
+                  exchange.
+                </Text>
+              </View>
+              <View style={styles.fundActions}>
+                <Pressable
+                  style={[styles.fundButton, styles.fundButtonPrimary]}
+                  accessibilityRole="button"
+                  onPress={() => router.push('/buy')}
+                >
+                  <Text style={styles.fundButtonPrimaryText}>Buy crypto</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.fundButton}
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/receive/${network.currencySymbol}`)}
+                >
+                  <Text style={styles.fundButtonText}>Deposit</Text>
+                </Pressable>
+              </View>
+            </View>
+          </Rise>
+        ) : null}
+
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>Assets</Text>
           <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/assets')}>
@@ -283,6 +319,12 @@ export default function Portfolio() {
                   value={rowFiat !== null ? shown(formatFiat(rowFiat, currency)) : undefined}
                   // The note explains what the row cannot do; once a balance is
                   // real, only the missing half is still worth saying.
+                  price={
+                    showFiat && assetPrice !== undefined
+                      ? formatFiat(assetPrice, currency)
+                      : undefined
+                  }
+                  priceChangePercent={changeFor(asset.symbol, coins)}
                   note={asset.support === 'full' && held !== null ? undefined : asset.note}
                   onPress={() => router.push(`/coin/${asset.symbol}`)}
                 />
@@ -448,6 +490,50 @@ const styles = StyleSheet.create({
   },
   assets: {
     gap: spacing.md,
+  },
+  fund: {
+    gap: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.gradient[0],
+  },
+  fundText: {
+    gap: spacing.xs,
+  },
+  fundTitle: {
+    ...typography.body,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  fundBody: {
+    ...typography.bodySmall,
+    color: colors.textMuted,
+  },
+  fundActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  fundButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfacePressed,
+  },
+  fundButtonPrimary: {
+    backgroundColor: colors.text,
+  },
+  fundButtonText: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  fundButtonPrimaryText: {
+    ...typography.bodySmall,
+    fontWeight: '700',
+    color: colors.background,
   },
   faucet: {
     flexDirection: 'row',
