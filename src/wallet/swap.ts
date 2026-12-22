@@ -9,6 +9,7 @@ import {
 } from 'ethers';
 
 import { getProvider } from './chain';
+import { explainSendError } from './sendErrors';
 import { ERC20_ABI } from './erc20';
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkId } from './networks';
@@ -447,7 +448,28 @@ export async function approveExactAmount(params: {
   // getFunction rather than the dynamic property: ethers types the latter as
   // possibly undefined, and a silent no-op here would leave the swap stuck.
   const approve = erc20.getFunction('approve');
-  return (await approve(spender, amount)) as TransactionResponse;
+  try {
+    const current = (await erc20.getFunction('allowance')(signer.address, spender)) as bigint;
+    const steps = approvalSteps(current, amount);
+    for (const step of steps.slice(0, -1)) {
+      const reset = (await approve(spender, step)) as TransactionResponse;
+      await reset.wait();
+    }
+    return (await approve(spender, steps[steps.length - 1])) as TransactionResponse;
+  } catch (caught) {
+    throw new Error(explainSendError(caught, NETWORKS[networkId].currencySymbol));
+  }
+}
+
+/**
+ * The allowances to set, in order, to end at `amount`.
+ *
+ * Some tokens, Tether on Ethereum among them, refuse to change an allowance
+ * that is not zero. A leftover from an earlier, unfinished swap would then
+ * block every later approval, so it is cleared first.
+ */
+export function approvalSteps(current: bigint, amount: bigint): bigint[] {
+  return current > 0n && current !== amount ? [0n, amount] : [amount];
 }
 
 /** Current allowance the taker has granted `spender` for `token`. */
@@ -487,15 +509,19 @@ export async function executeSwap(params: {
   const provider = getProvider(networkId);
   const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);
 
-  return signer.sendTransaction({
-    to: quote.transaction.to,
-    data: quote.transaction.data,
-    value: quote.transaction.value,
-    // No gas limit is passed: estimating it runs the swap against the current
-    // chain state first, so a trade that would revert is refused before it
-    // costs anything.
-    chainId: NETWORKS[networkId].chainId,
-  });
+  try {
+    return await signer.sendTransaction({
+      to: quote.transaction.to,
+      data: quote.transaction.data,
+      value: quote.transaction.value,
+      // No gas limit is passed: estimating it runs the swap against the current
+      // chain state first, so a trade that would revert is refused before it
+      // costs anything.
+      chainId: NETWORKS[networkId].chainId,
+    });
+  } catch (caught) {
+    throw new Error(explainSendError(caught, NETWORKS[networkId].currencySymbol));
+  }
 }
 
 /** Parses a user-typed token amount into base units. */

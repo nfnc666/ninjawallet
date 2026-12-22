@@ -405,3 +405,47 @@ describe('the operator fee', () => {
     await expect(fetchSwapQuote({ ...quoteArgs, operatorFee: fee })).rejects.toThrow(/fee/i);
   });
 });
+
+describe('approvalSteps', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { approvalSteps } = require('../swap') as typeof import('../swap');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('approves in one step from zero', () => {
+    expect(approvalSteps(0n, 100n)).toEqual([100n]);
+  });
+
+  it('clears a leftover allowance first, since some tokens refuse to change one', () => {
+    expect(approvalSteps(40n, 100n)).toEqual([0n, 100n]);
+    expect(approvalSteps(500n, 100n)).toEqual([0n, 100n]);
+  });
+});
+
+describe('explainSendError', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { explainSendError } = require('../sendErrors') as typeof import('../sendErrors');
+  const { makeError } = require('ethers') as typeof import('ethers');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('names the coin that is short for the network fee', () => {
+    const error = makeError('insufficient funds', 'INSUFFICIENT_FUNDS', { transaction: {} as never });
+    expect(explainSendError(error, 'POL')).toBe('Not enough POL to pay the network fee.');
+  });
+
+  it('says a trade that would revert was not sent', () => {
+    const error = makeError('execution reverted', 'CALL_EXCEPTION', {
+      action: 'estimateGas', data: null, reason: null, transaction: { to: null, data: '0x' },
+      invocation: null, revert: null,
+    });
+    expect(explainSendError(error, 'ETH')).toMatch(/not sent.*new quote/i);
+  });
+
+  it('never shows a long technical message', () => {
+    expect(explainSendError(new Error('x'.repeat(400)), 'ETH')).toBe(
+      'Something went wrong. Nothing was sent.',
+    );
+    expect(explainSendError(new Error('Approve the token before swapping.'), 'ETH')).toBe(
+      'Approve the token before swapping.',
+    );
+  });
+});

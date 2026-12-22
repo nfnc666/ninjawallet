@@ -43,6 +43,7 @@ import { takeScannedPayment } from '@/wallet/scanResult';
 import { useBalance } from '@/wallet/useBalance';
 import { useBitcoin } from '@/wallet/useBitcoin';
 import { useTokenBalances } from '@/wallet/useTokenBalances';
+import { explainSendError } from '@/wallet/sendErrors';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { hapticSuccess } from '@/motion/haptics';
@@ -155,7 +156,7 @@ function EvmSend({ symbol }: { symbol: string }) {
       setQuote(fee);
       setStage('review');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not price this transfer.');
+      setError(explainSendError(caught, network.currencySymbol));
     } finally {
       setBusy(false);
     }
@@ -177,7 +178,7 @@ function EvmSend({ symbol }: { symbol: string }) {
       balance.refresh();
       tokens.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The transaction was not sent.');
+      setError(explainSendError(caught, network.currencySymbol));
       setStage('compose');
     } finally {
       setBusy(false);
