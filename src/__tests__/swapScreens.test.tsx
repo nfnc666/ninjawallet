@@ -162,6 +162,27 @@ it('requires another confirmation after the separate approval has landed', async
   expect(button('Confirm swap').disabled).toBe(false);
 });
 
+it('requires separate confirmations for a reset, an approval and the swap', async () => {
+  mockParams.sell = 'USDC';
+  const sale = {
+    ...quote(), sellToken: findToken('ethereum', 'USDC'), buyToken: findToken('ethereum', 'ETH'),
+    sellAmount: 1000000n,
+  };
+  const approval = { ...sale, allowanceTarget: 'mock', allowanceShortfall: 1n };
+  mockQuote.mockResolvedValueOnce({ ...approval, resetAllowance: true })
+    .mockResolvedValueOnce(approval).mockResolvedValueOnce(sale);
+  mockSubmit.mockResolvedValue({ hash: 'test', wait: async () => ({ status: 1 }) });
+  mount(Swap);
+  act(() => field('From amount').onChangeText('1'));
+  await act(async () => { await button('Get quote').onPress(); });
+  expect(mockSubmit).not.toHaveBeenCalled();
+  await act(async () => { await button('Clear allowance').onPress(); });
+  expect(mockSubmit).toHaveBeenCalledTimes(1);
+  await act(async () => { await button('Approve USDC').onPress(); });
+  expect(mockSubmit).toHaveBeenCalledTimes(2);
+  expect(button('Confirm swap').disabled).toBe(false);
+});
+
 it('blocks invalid fiat amounts and opens the public provider without disclosing wallet data', async () => {
   mount(Buy);
   act(() => field('Amount in USD').onChangeText('1.2.3'));

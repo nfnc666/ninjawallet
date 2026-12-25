@@ -12,7 +12,7 @@ export function PortfolioRow({ row, wallet }: {
   row: Portfolio['rows'][number];
   wallet: Portfolio['wallet'];
 }) {
-  const { asset, held, value, change, note } = row;
+  const { asset, held, value, price, change, note } = row;
   const { hideBalances, currency, network } = wallet;
   const { symbol } = asset;
   return (
@@ -21,7 +21,9 @@ export function PortfolioRow({ row, wallet }: {
       name={symbol === 'BTC' && !network.isMainnet ? 'Bitcoin · Mainnet' : asset.name}
       balance={hideBalances ? HIDDEN : held !== null ? `${formatAmount(held, asset.unit)} ${symbol}` : undefined}
       value={hideBalances ? HIDDEN : value !== null ? formatFiat(value, currency) : undefined}
-      changePercent={change ?? undefined}
+      price={!hideBalances && network.isMainnet && price !== undefined ? formatFiat(price, currency) : undefined}
+      priceChangePercent={change}
+      changePercent={!network.isMainnet || price === undefined || hideBalances ? change ?? undefined : undefined}
       note={note}
       onPress={() => router.push(`/coin/${symbol}`)}
     />

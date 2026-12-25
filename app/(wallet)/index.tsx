@@ -36,6 +36,7 @@ export default function Portfolio() {
     }
   }
 
+  const isEmpty = network.isMainnet && !hideBalances && !loading && rows.every((row) => row.held === 0n);
   const title = !network.isMainnet ? 'Test balance — not real money'
     : fiat === null && native.value !== null ? network.currencySymbol + ' balance'
     : incomplete ? 'Partial balance' : 'Total balance';
@@ -158,6 +159,37 @@ export default function Portfolio() {
           <ActionButton icon="card-outline" label="Buy" onPress={() => router.push('/buy')} />
         </View>
 
+        {isEmpty ? (
+          <Rise delay={80}>
+            <View style={styles.fund} accessibilityRole="summary">
+              <View style={styles.fundText}>
+                <Text style={styles.fundTitle}>Your wallet is ready</Text>
+                <Text style={styles.fundBody}>
+                  Buy with a card or receive coins from another wallet or
+                  exchange.
+                </Text>
+              </View>
+              <View style={styles.fundActions}>
+                <Pressable
+                  style={[styles.fundButton, styles.fundButtonPrimary]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Buy crypto"
+                  onPress={() => router.push('/buy')}
+                >
+                  <Text style={styles.fundButtonPrimaryText}>Buy crypto</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.fundButton}
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/receive/${network.currencySymbol}`)}
+                >
+                  <Text style={styles.fundButtonText}>Deposit</Text>
+                </Pressable>
+              </View>
+            </View>
+          </Rise>
+        ) : null}
+
         <View style={styles.list}>
           <View style={styles.head}>
             <Text style={styles.sectionTitle}>Assets</Text>
@@ -229,5 +261,49 @@ const styles = StyleSheet.create({
     backgroundColor: '#352443', borderWidth: 1, borderColor: colors.border },
   sectionTitle: { ...typography.title, color: colors.text },
   link: { ...typography.bodySmall, color: colors.accent },
+  fund: {
+    gap: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: radius.card,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.gradient[0],
+  },
+  fundText: {
+    gap: spacing.xs,
+  },
+  fundTitle: {
+    ...typography.body,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  fundBody: {
+    ...typography.bodySmall,
+    color: colors.textMuted,
+  },
+  fundActions: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  fundButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfacePressed,
+  },
+  fundButtonPrimary: {
+    backgroundColor: colors.text,
+  },
+  fundButtonText: {
+    ...typography.bodySmall,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  fundButtonPrimaryText: {
+    ...typography.bodySmall,
+    fontWeight: '700',
+    color: colors.background,
+  },
   list: { gap: spacing.sm },
 });

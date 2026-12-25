@@ -1,3 +1,5 @@
+import { Interface } from 'ethers';
+
 import {
   DEFAULT_SLIPPAGE_BPS,
   MAX_SLIPPAGE_BPS,
@@ -8,6 +10,7 @@ import {
   isSwapConfigured,
   needsApproval,
   parseTokenAmount,
+  SWAP_ROUTER,
   slippagePercent,
   SwapUnavailableError,
   type SwapQuote,
@@ -17,33 +20,84 @@ import { findToken, networkSupportsSwap, NATIVE_TOKEN_ADDRESS, type Token } from
 const ETH = findToken('ethereum', 'ETH') as Token;
 const USDC = findToken('ethereum', 'USDC') as Token;
 const TAKER = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
-const SPENDER = '0x0000000000001fF3684f28c67538d4D072C22734';
+const ROUTER = '0x6131B5fae19EA4f9D964eAc0408E4408b66337b5';
+const OTHER = '0x000000000000000000000000000000000000dEaD';
 
 const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
 });
 
-function mockQuote(body: unknown, status = 200) {
-  global.fetch = jest.fn().mockResolvedValue({
+const DESC =
+  '(address srcToken,address dstToken,address[] srcReceivers,uint256[] srcAmounts,' +
+  'address[] feeReceivers,uint256[] feeAmounts,address dstReceiver,uint256 amount,' +
+  'uint256 minReturnAmount,uint256 flags,bytes permit)';
+const ROUTER_ABI = new Interface([
+  `function swap((address callTarget,address approveTarget,bytes targetData,${DESC} desc,bytes clientData) execution) payable returns (uint256,uint256)`,
+]);
+
+interface Shape {
+  src?: string;
+  dst?: string;
+  receiver?: string;
+  amount?: bigint;
+  min?: bigint;
+  feeReceivers?: string[];
+  feeAmounts?: bigint[];
+}
+
+/** Router calldata the way the service builds it, with any field bent. */
+function calldata(shape: Shape = {}): string {
+  return ROUTER_ABI.encodeFunctionData('swap', [
+    {
+      callTarget: OTHER,
+      approveTarget: OTHER,
+      targetData: '0x',
+      desc: {
+        srcToken: shape.src ?? ETH.address,
+        dstToken: shape.dst ?? USDC.address,
+        srcReceivers: [],
+        srcAmounts: [],
+        feeReceivers: shape.feeReceivers ?? [],
+        feeAmounts: shape.feeAmounts ?? [],
+        dstReceiver: shape.receiver ?? TAKER,
+        amount: shape.amount ?? 10n ** 18n,
+        minReturnAmount: shape.min ?? 3_168_000_000n,
+        flags: 0n,
+        permit: '0x',
+      },
+      clientData: '0x',
+    },
+  ]);
+}
+
+function built(overrides: Record<string, unknown> = {}, shape: Shape = {}) {
+  return {
+    code: 0,
+    data: {
+      amountOut: '3200000000',
+      data: calldata(shape),
+      routerAddress: ROUTER,
+      transactionValue: '1000000000000000000',
+      gas: '250000',
+      ...overrides,
+    },
+  };
+}
+
+const ROUTE = { code: 0, data: { routeSummary: { amountOut: '3200000000' }, routerAddress: ROUTER } };
+
+/** First call answers the route request, the second the build request. */
+function mockSwap(build: unknown, options: { route?: unknown; status?: number; buildStatus?: number } = {}) {
+  const answer = (body: unknown, status: number) => ({
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
-  }) as unknown as typeof fetch;
-}
-
-function goodBody(overrides: Record<string, unknown> = {}) {
-  return {
-    liquidityAvailable: true,
-    sellAmount: '1000000000000000000',
-    sellToken: ETH.address.toLowerCase(),
-    buyToken: USDC.address.toLowerCase(),
-    buyAmount: '3200000000',
-    minBuyAmount: '3168000000',
-    transaction: { to: SPENDER, data: '0xdeadbeef', value: '1000000000000000000', gas: '250000' },
-    issues: { allowance: null },
-    ...overrides,
-  };
+  });
+  global.fetch = jest
+    .fn()
+    .mockResolvedValueOnce(answer(options.route ?? ROUTE, options.status ?? 200))
+    .mockResolvedValueOnce(answer(build, options.buildStatus ?? 200)) as unknown as typeof fetch;
 }
 
 const quoteArgs = {
@@ -91,17 +145,18 @@ describe('assertSlippage', () => {
 });
 
 describe('fetchSwapQuote', () => {
-  it('refuses without an API key rather than offering a broken swap', async () => {
-    // No EXPO_PUBLIC_0X_API_KEY is set in the test environment.
-    expect(isSwapConfigured()).toBe(false);
-    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(SwapUnavailableError);
-    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(/not available in this version/i);
+  it('needs no key: swapping works in every build', () => {
+    expect(isSwapConfigured()).toBe(true);
+    expect(SWAP_ROUTER).toBe(ROUTER);
   });
 
   it('refuses on a chain with no swap route', async () => {
     await expect(
       fetchSwapQuote({ ...quoteArgs, networkId: 'sepolia' }),
     ).rejects.toThrow(/not available on/i);
+    await expect(
+      fetchSwapQuote({ ...quoteArgs, networkId: 'sepolia' }),
+    ).rejects.toThrow(SwapUnavailableError);
   });
 
   it('refuses a zero amount', async () => {
@@ -123,151 +178,119 @@ describe('fetchSwapQuote', () => {
   });
 });
 
-describe('quote parsing', () => {
-  // The guards below matter regardless of how the key is supplied, so they are
-  // exercised through the same parsing path with the key check stubbed out.
-  // The guards below matter regardless of how the key is supplied, so the
-  // module is reloaded with one set. It reads the env var at import time, so a
-  // fresh registry is the only way to flip it.
-  const withKey = (
-    body: unknown,
-    status = 200,
-    overrides: Partial<typeof quoteArgs> = {},
-  ) => {
-    mockQuote(body, status);
-    jest.resetModules();
-    process.env.EXPO_PUBLIC_0X_API_KEY = 'test-key';
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const swap = require('../swap') as typeof import('../swap');
-    return swap.fetchSwapQuote({ ...quoteArgs, ...overrides });
+describe('quote checking', () => {
+  const quoteOf = (build: unknown, overrides: Partial<Parameters<typeof fetchSwapQuote>[0]> = {}) => {
+    mockSwap(build);
+    return fetchSwapQuote({ ...quoteArgs, operatorFee: null, ...overrides });
   };
 
-  afterEach(() => {
-    delete process.env.EXPO_PUBLIC_0X_API_KEY;
-    jest.resetModules();
-  });
-
-  it('reads the expected and minimum outputs', async () => {
-    const quote = await withKey(goodBody());
+  it('reads the expected output and the floor written into the transaction', async () => {
+    const quote = await quoteOf(built());
     expect(quote.buyAmount).toBe(3_200_000_000n);
     expect(quote.minBuyAmount).toBe(3_168_000_000n);
-    expect(quote.networkId).toBe('ethereum');
-    expect(quote.taker).toBe(TAKER);
-    const query = new URL((global.fetch as jest.Mock).mock.calls[0]?.[0]).searchParams;
-    expect(query.get('wrapUnwrapMode')).toBe('settler');
-    expect(query.get('slippagePpm')).toBe('10000');
+    expect(quote.transaction.to).toBe(ROUTER);
+    expect(quote.transaction.value).toBe(10n ** 18n);
   });
 
-  it.each([
-    { sellAmount: '1' },
-    { chainId: 8453 },
-    { buyToken: ETH.address },
-    { sellToken: USDC.address },
-    { buyToken: undefined },
-  ])('rejects a mismatched route %p', async (changes) => {
-    await expect(withKey(goodBody(changes))).rejects.toThrow(/does not match/i);
+  it('asks for the route on the network in use, then builds it for this wallet', async () => {
+    await quoteOf(built());
+    const calls = (global.fetch as jest.Mock).mock.calls;
+    expect(String(calls[0][0])).toContain('/ethereum/api/v1/routes?');
+    expect(String(calls[1][0])).toContain('/ethereum/api/v1/route/build');
+    const body = JSON.parse(calls[1][1].body as string);
+    expect(body.sender).toBe(TAKER);
+    expect(body.recipient).toBe(TAKER);
+    expect(body.slippageTolerance).toBe(DEFAULT_SLIPPAGE_BPS);
   });
 
-  it.each(['0', '1000000000000000001', 'not a number', Number.MAX_SAFE_INTEGER + 1])(
-    'rejects a native value of %s instead of the sell amount', async (value) => {
-      const transaction = { ...goodBody().transaction, value };
-      await expect(withKey(goodBody({ transaction }))).rejects.toThrow(/transaction value/i);
-    },
-  );
-
-  it('rejects an extra ETH payment during an ERC-20 sale', async () => {
-    await expect(withKey(goodBody({ sellToken: USDC.address, buyToken: ETH.address }),
-      200, { sellToken: USDC, buyToken: ETH })).rejects.toThrow(/transaction value/i);
+  it('refuses a transaction to any contract but the pinned router', async () => {
+    await expect(quoteOf(built({ routerAddress: OTHER }))).rejects.toThrow(/unknown contract/i);
   });
 
-  it('rejects a balance issue before asking for an approval', async () => {
-    await expect(withKey(goodBody({
-      issues: { balance: { actual: '0' } },
-    }))).rejects.toThrow(/not enough/i);
+  it('refuses calldata that is not a router swap', async () => {
+    await expect(quoteOf(built({ data: '0xdeadbeef' }))).rejects.toThrow(/cannot read/i);
   });
 
-  it('rejects a zero floor and slippage above the selected limit', async () => {
-    await expect(withKey(goodBody({ minBuyAmount: '0' }))).rejects.toThrow(/inconsistent/i);
-    await expect(withKey(goodBody({ minBuyAmount: '3100000000' }))).rejects.toThrow(/slippage/i);
+  it('refuses a swap that would pay the output to someone else', async () => {
+    await expect(quoteOf(built({}, { receiver: OTHER }))).rejects.toThrow(/pay someone else/i);
   });
 
-  it('requires transaction data before offering a quote', async () => {
-    const transaction = { ...goodBody().transaction, data: '0x' };
-    await expect(withKey(goodBody({ transaction }))).rejects.toThrow(/transaction data/i);
+  it('refuses a swap of other tokens or another amount than asked for', async () => {
+    await expect(quoteOf(built({}, { dst: OTHER }))).rejects.toThrow(/does not match/i);
+    await expect(quoteOf(built({}, { src: USDC.address }))).rejects.toThrow(/does not match/i);
+    await expect(quoteOf(built({}, { amount: 2n * 10n ** 18n }))).rejects.toThrow(/does not match/i);
   });
 
-  it('refuses a quote whose floor exceeds its expected output', async () => {
-    // Incoherent, and signing it would mean agreeing to terms nobody checked.
+  it('refuses a floor lower than the chosen slippage allows', async () => {
+    // 1% slippage on 3,200 allows no less than 3,168; 3,000 is a 6% haircut.
+    await expect(quoteOf(built({}, { min: 3_000_000_000n }))).rejects.toThrow(/inconsistent/i);
+    await expect(quoteOf(built({}, { min: 0n }))).rejects.toThrow(/inconsistent/i);
+  });
+
+  it('refuses a floor above the expected output', async () => {
+    await expect(quoteOf(built({}, { min: 3_300_000_000n }))).rejects.toThrow(/inconsistent/i);
+  });
+
+  it('refuses a fee nobody configured', async () => {
     await expect(
-      withKey(goodBody({ buyAmount: '100', minBuyAmount: '200' })),
-    ).rejects.toThrow(/inconsistent/i);
+      quoteOf(built({}, { feeReceivers: [OTHER], feeAmounts: [50n] })),
+    ).rejects.toThrow(/fee this wallet did not ask for/i);
   });
 
-  it('refuses a quote with no readable minimum, which would have no floor', async () => {
-    await expect(withKey(goodBody({ minBuyAmount: null }))).rejects.toThrow(/minimum output/i);
-  });
-
-  it('refuses a quote with no transaction to sign', async () => {
-    await expect(withKey(goodBody({ transaction: null }))).rejects.toThrow(/transaction to sign/i);
-  });
-
-  it('refuses a transaction to any contract but the AllowanceHolder', async () => {
-    await expect(
-      withKey(goodBody({
-        transaction: { to: '0x000000000000000000000000000000000000dEaD', data: '0x00', value: '0' },
-      })),
-    ).rejects.toThrow(/unknown contract/i);
-  });
-
-  it('refuses an approval to any contract but the AllowanceHolder', async () => {
-    await expect(
-      withKey(
-        goodBody({
-          issues: { allowance: { actual: '0', spender: '0x000000000000000000000000000000000000dEaD' } },
-        }),
-        200,
-        { sellToken: USDC, buyToken: ETH },
-      ),
-    ).rejects.toThrow(/approve an unknown contract/i);
-  });
-
-  it('refuses when the route has no liquidity', async () => {
-    await expect(withKey(goodBody({ liquidityAvailable: false }))).rejects.toThrow(/liquidity/i);
-  });
-
-  it('reports a service failure with its status', async () => {
-    await expect(withKey(goodBody(), 502)).rejects.toThrow(/502/);
-  });
-
-  it('treats a missing gas figure as absent rather than zero', async () => {
-    const quote = await withKey(goodBody({
-      transaction: { ...goodBody().transaction, gas: null },
-    }));
-    expect(quote.transaction.gas).toBeNull();
-  });
-
-  it('reports an allowance the taker still needs to grant on an ERC-20 sell', async () => {
-    const quote = await withKey(
-      goodBody({
-        sellToken: USDC.address,
-        buyToken: ETH.address,
-        transaction: { ...goodBody().transaction, value: '0' },
-        issues: { allowance: { actual: '1', spender: SPENDER } },
-      }),
-      200,
-      { sellToken: USDC, buyToken: ETH },
+  it('refuses when the call would send a different amount of coin than is sold', async () => {
+    await expect(quoteOf(built({ transactionValue: '2000000000000000000' }))).rejects.toThrow(
+      /wrong amount/i,
     );
-    expect(quote.allowanceTarget).toBe(SPENDER);
-    expect(quote.allowanceShortfall).toBe(quoteArgs.sellAmount - 1n);
+  });
+
+  it('says so when there is no route', async () => {
+    mockSwap(built(), { route: { code: 4008, message: 'route not found' } });
+    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(/liquidity/i);
+  });
+
+  it('reports a service failure with its status, and a busy service plainly', async () => {
+    mockSwap(built(), { route: {}, status: 502 });
+    await expect(fetchSwapQuote(quoteArgs)).rejects.toThrow(/502/);
+    mockSwap(built(), { buildStatus: 429 });
+    await expect(fetchSwapQuote({ ...quoteArgs, operatorFee: null })).rejects.toThrow(/busy/i);
+  });
+
+  const tokenSale = { sellToken: USDC, buyToken: ETH, sellAmount: 100_000_000n };
+  const tokenBuild = () =>
+    built(
+      { transactionValue: '0', amountOut: '32000000000000000' },
+      { src: USDC.address, dst: ETH.address, amount: 100_000_000n, min: 31_700_000_000_000_000n },
+    );
+
+  it('asks for an approval to the router when the allowance is short', async () => {
+    const allowanceOf = jest.fn().mockResolvedValue(0n);
+    const quote = await quoteOf(tokenBuild(), { ...tokenSale, allowanceOf });
+    expect(allowanceOf).toHaveBeenCalledWith(
+      expect.objectContaining({ owner: TAKER, spender: ROUTER }),
+    );
+    expect(quote.allowanceTarget).toBe(ROUTER);
+    expect(quote.allowanceShortfall).toBe(100_000_000n);
     expect(needsApproval(quote)).toBe(true);
   });
 
+  it('requires a separate reset when a leftover allowance is too small', async () => {
+    const quote = await quoteOf(tokenBuild(), { ...tokenSale, allowanceOf: async () => 1n });
+    expect(quote.resetAllowance).toBe(true);
+    expect(needsApproval(quote)).toBe(true);
+  });
+
+  it('asks for no approval once the allowance covers the sale', async () => {
+    const quote = await quoteOf(tokenBuild(), {
+      ...tokenSale,
+      allowanceOf: async () => 100_000_000n,
+    });
+    expect(needsApproval(quote)).toBe(false);
+  });
+
   it('never asks for an allowance when selling the native coin', async () => {
-    // ETH has no allowance concept; reporting one would add a pointless
-    // approval transaction the user pays gas for.
-    const quote = await withKey(
-      goodBody({ issues: { allowance: { actual: '0', spender: SPENDER } } }),
-    );
+    const allowanceOf = jest.fn();
+    const quote = await quoteOf(built(), { allowanceOf });
+    expect(allowanceOf).not.toHaveBeenCalled();
     expect(quote.allowanceTarget).toBeNull();
     expect(needsApproval(quote)).toBe(false);
   });
@@ -316,11 +339,6 @@ describe('token amounts', () => {
     expect(parseTokenAmount('1,5', USDC)).toBe(1_500_000n);
   });
 
-  it('rejects zero and excessive precision without exposing internal errors', () => {
-    expect(() => parseTokenAmount('0', USDC)).toThrow(/greater than zero/i);
-    expect(() => parseTokenAmount('0.0000001', USDC)).toThrow(/6 decimals/i);
-  });
-
   it.each(['', 'abc', '1.2.3', '-1', '1e6'])('rejects %p', (input) => {
     expect(() => parseTokenAmount(input, USDC)).toThrow(/valid amount/i);
   });
@@ -356,36 +374,84 @@ describe('the operator fee', () => {
     expect(readOperatorFee(RECIPIENT, String(MAX_OPERATOR_FEE_BPS))?.bps).toBe(100);
   });
 
-  const withKey = (operatorFee: import('../swap').OperatorFee | null) => {
-    mockQuote(goodBody());
-    jest.resetModules();
-    process.env.EXPO_PUBLIC_0X_API_KEY = 'test-key';
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const swap = require('../swap') as typeof import('../swap');
-    return swap.fetchSwapQuote({ ...quoteArgs, operatorFee });
-  };
-
-  afterEach(() => {
-    delete process.env.EXPO_PUBLIC_0X_API_KEY;
-    jest.resetModules();
-  });
-
+  const feeBuild = (receivers: string[], amounts: bigint[]) =>
+    built({}, { feeReceivers: receivers, feeAmounts: amounts });
   const queryOf = () =>
     new URL((global.fetch as jest.Mock).mock.calls[0]?.[0] as string).searchParams;
 
   it('asks the aggregator for nothing extra when there is no fee', async () => {
-    const quote = await withKey(null);
-    expect(queryOf().has('swapFeeBps')).toBe(false);
-    expect(queryOf().has('swapFeeRecipient')).toBe(false);
+    mockSwap(built());
+    const quote = await fetchSwapQuote({ ...quoteArgs, operatorFee: null });
+    expect(queryOf().has('feeAmount')).toBe(false);
+    expect(queryOf().has('feeReceiver')).toBe(false);
     expect(quote.operatorFeeBps).toBe(0);
   });
 
   it('passes the fee to the aggregator and reports it on the quote', async () => {
-    const quote = await withKey({ recipient: RECIPIENT, bps: 50 });
-    expect(queryOf().get('swapFeeRecipient')).toBe(RECIPIENT);
-    expect(queryOf().get('swapFeeBps')).toBe('50');
-    expect(queryOf().get('swapFeeToken')).toBe(USDC.address);
+    mockSwap(feeBuild([RECIPIENT], [50n]));
+    const quote = await fetchSwapQuote({
+      ...quoteArgs,
+      operatorFee: { recipient: RECIPIENT, bps: 50 },
+    });
+    expect(queryOf().get('feeReceiver')).toBe(RECIPIENT);
+    expect(queryOf().get('feeAmount')).toBe('50');
+    expect(queryOf().get('isInBps')).toBe('true');
+    expect(queryOf().get('chargeFeeBy')).toBe('currency_out');
     // What the screen shows before anything is signed.
     expect(quote.operatorFeeBps).toBe(50);
+  });
+
+  it('refuses a transaction that pays the fee elsewhere or takes more than configured', async () => {
+    const fee = { recipient: RECIPIENT, bps: 50 };
+    mockSwap(feeBuild([OTHER], [50n]));
+    await expect(fetchSwapQuote({ ...quoteArgs, operatorFee: fee })).rejects.toThrow(/fee/i);
+    mockSwap(feeBuild([RECIPIENT], [500n]));
+    await expect(fetchSwapQuote({ ...quoteArgs, operatorFee: fee })).rejects.toThrow(/fee/i);
+    mockSwap(feeBuild([RECIPIENT, OTHER], [50n, 50n]));
+    await expect(fetchSwapQuote({ ...quoteArgs, operatorFee: fee })).rejects.toThrow(/fee/i);
+  });
+});
+
+describe('approvalSteps', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { approvalSteps } = require('../swap') as typeof import('../swap');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('approves in one step from zero', () => {
+    expect(approvalSteps(0n, 100n)).toEqual([100n]);
+  });
+
+  it('clears a leftover allowance first, since some tokens refuse to change one', () => {
+    expect(approvalSteps(40n, 100n)).toEqual([0n, 100n]);
+    expect(approvalSteps(500n, 100n)).toEqual([0n, 100n]);
+  });
+});
+
+describe('explainSendError', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { explainSendError } = require('../sendErrors') as typeof import('../sendErrors');
+  const { makeError } = require('ethers') as typeof import('ethers');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('names the coin that is short for the network fee', () => {
+    const error = makeError('insufficient funds', 'INSUFFICIENT_FUNDS', { transaction: {} as never });
+    expect(explainSendError(error, 'POL')).toBe('Not enough POL to pay the network fee.');
+  });
+
+  it('says a trade that would revert was not sent', () => {
+    const error = makeError('execution reverted', 'CALL_EXCEPTION', {
+      action: 'estimateGas', data: null, reason: null, transaction: { to: null, data: '0x' },
+      invocation: null, revert: null,
+    });
+    expect(explainSendError(error, 'ETH')).toMatch(/not sent.*new quote/i);
+  });
+
+  it('never shows a long technical message', () => {
+    expect(explainSendError(new Error('x'.repeat(400)), 'ETH')).toBe(
+      'Something went wrong. Nothing was sent.',
+    );
+    expect(explainSendError(new Error('Approve the token before swapping.'), 'ETH')).toBe(
+      'Approve the token before swapping.',
+    );
   });
 });

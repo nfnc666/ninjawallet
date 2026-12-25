@@ -79,7 +79,7 @@ export default function Market() {
         autoCorrect={false}
         trailing={
           searching ? (
-            <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setQuery('')}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={12} onPress={() => setQuery('')}>
               <Text style={styles.clear}>✕</Text>
             </Pressable>
           ) : undefined
@@ -128,8 +128,8 @@ export default function Market() {
           visible.map((coin) => <MarketRow key={coin.id} coin={coin} currency={currency} />)
         )}
 
-        {!searching && !showAll && coins.length > 10 && error === null ? (
-          <Button label="Show all" onPress={() => setShowAll(true)} style={styles.showAll} />
+        {!searching && coins.length > 10 && error === null ? (
+          <Button label={showAll ? 'Show top gainers' : 'Show all'} onPress={() => setShowAll((value) => !value)} style={styles.showAll} />
         ) : null}
       </ScrollView>
     </ScreenBackground>
@@ -142,7 +142,7 @@ function MarketRow({ coin, currency }: { coin: MarketCoin; currency: 'usd' | 'eu
 
   return (
     <View style={styles.row}>
-      <CoinIcon symbol={coin.symbol} size={36} />
+      <CoinIcon symbol={coin.symbol} size={36} imageUri={coin.image ?? undefined} />
 
       <View style={styles.rowText}>
         <View style={styles.rowLeft}>

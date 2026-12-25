@@ -40,6 +40,7 @@ import {
 } from '@/wallet/chain';
 import { quoteTokenTransfer, sendToken } from '@/wallet/erc20';
 import { openExternal } from '@/wallet/openExternal';
+import { explainSendError } from '@/wallet/sendErrors';
 import { takeScannedPayment } from '@/wallet/scanResult';
 import { useBalance } from '@/wallet/useBalance';
 import { useBitcoin } from '@/wallet/useBitcoin';
@@ -189,7 +190,9 @@ function EvmSend({ symbol }: { symbol: string }) {
             });
       setReview({ fee, amount: value, to: recipient });
     } catch (caught) {
-      setError(transferError(caught, 'Could not estimate the fee. Check your balance and connection.'));
+      setError(caught instanceof Error && 'code' in caught
+        ? explainSendError(caught, network.currencySymbol)
+        : transferError(caught, 'Could not estimate the fee. Check your balance and connection.'));
     } finally {
       finish();
     }

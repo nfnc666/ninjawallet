@@ -31,6 +31,7 @@ function coin(id: string, change: number | null, symbol = id.toUpperCase()): Mar
     price: 1,
     changePercent24h: change,
     marketCapRank: null,
+    image: null,
   };
 }
 
@@ -160,6 +161,7 @@ describe('changeFor', () => {
     price: 1,
     changePercent24h: change,
     marketCapRank: 1,
+    image: null,
   });
 
   it('finds an asset by its market id', () => {

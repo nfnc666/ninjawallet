@@ -19,6 +19,8 @@ export interface MarketCoin {
   /** 24-hour change in percent. Null when the service did not report one. */
   changePercent24h: number | null;
   marketCapRank: number | null;
+  /** The coin's logo, only when the feed gave an https address. */
+  image: string | null;
 }
 
 interface RawMarket {
@@ -28,6 +30,7 @@ interface RawMarket {
   current_price?: unknown;
   price_change_percentage_24h?: unknown;
   market_cap_rank?: unknown;
+  image?: unknown;
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -76,10 +79,11 @@ export async function fetchMarkets(
 
   return body
     .map((entry): MarketCoin | null => {
+      if (!entry || typeof entry !== 'object') return null;
       const id = typeof entry.id === 'string' ? entry.id : null;
       const symbol = typeof entry.symbol === 'string' ? entry.symbol.toUpperCase() : null;
       const price = finiteNumber(entry.current_price);
-      if (id === null || symbol === null || price === null) return null;
+      if (!id || !symbol || price === null || price < 0) return null;
 
       return {
         id,
@@ -88,6 +92,8 @@ export async function fetchMarkets(
         price,
         changePercent24h: finiteNumber(entry.price_change_percentage_24h),
         marketCapRank: finiteNumber(entry.market_cap_rank),
+        image:
+          typeof entry.image === 'string' && entry.image.startsWith('https://') ? entry.image : null,
       };
     })
     .filter((coin): coin is MarketCoin => coin !== null);

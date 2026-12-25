@@ -25,7 +25,7 @@ To show balances and send transactions, the app asks public blockchain services 
 | mempool.space | mempool.space | Bitcoin balance, history, fees and sending transactions |
 | Blockstream | blockstream.info | Alternative Bitcoin service, only if you switch to it in Bitcoin settings |
 | CoinGecko | coingecko.com | Prices, charts and markets |
-| 0x | 0x.org | Swap quotes, only when you ask for one |
+| KyberSwap | kyberswap.com | Swap quotes, only when you ask for one |
 | IPFS gateway | ipfs.io | NFT images |
 
 ### Services that open in your browser

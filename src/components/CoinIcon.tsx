@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { colors, layout } from '@/theme';
 
@@ -25,14 +25,16 @@ const BRANDS: Record<string, CoinBrand> = {
   BTC: { background: '#F7931A', foreground: '#FFFFFF' },
   ETH: { background: '#627EEA', foreground: '#FFFFFF' },
   SepoliaETH: { background: '#627EEA', foreground: '#FFFFFF' },
-  WETH: { background: '#BC487F', foreground: '#FFFFFF' },
-  DAI: { background: '#D88B16', foreground: '#FFFFFF' },
   POL: { background: '#8247E5', foreground: '#FFFFFF' },
   USDT: { background: '#26A17B', foreground: '#FFFFFF' },
   USDC: { background: '#2775CA', foreground: '#FFFFFF' },
   BNB: { background: '#F3BA2F', foreground: '#FFFFFF' },
   SOL: { background: '#0B0B0B', foreground: '#14F195' },
   ADA: { background: '#0033AD', foreground: '#FFFFFF' },
+  DAI: { background: '#F5AC37', foreground: '#FFFFFF' },
+  WETH: { background: '#FFFFFF', foreground: '#EC1C79' },
+  DOGE: { background: '#C2A633', foreground: '#FFFFFF' },
+  XRP: { background: '#23292F', foreground: '#FFFFFF' },
 };
 
 const FALLBACK: CoinBrand = { background: '#3A2B4A', foreground: '#FFFFFF' };
@@ -41,11 +43,32 @@ interface CoinIconProps {
   symbol: string;
   /** figma: 40pt on list rows, 64–96pt on hero headers. */
   size?: number;
+  /**
+   * The coin's own logo from the market feed, for coins this file has no mark
+   * for. Ignored unless it is an https address.
+   */
+  imageUri?: string;
 }
 
-export function CoinIcon({ symbol, size = layout.iconSize }: CoinIconProps) {
+/** Symbols drawn here; everything else may use the feed's logo. */
+const DRAWN = new Set(Object.keys(BRANDS));
+
+export function CoinIcon({ symbol, size = layout.iconSize, imageUri }: CoinIconProps) {
   const brand = BRANDS[symbol] ?? FALLBACK;
   const glyphSize = size * 0.55;
+  const [imageFailed, setImageFailed] = React.useState(false);
+
+  if (!DRAWN.has(symbol) && imageUri?.startsWith('https://') && !imageFailed) {
+    return (
+      <Image
+        source={{ uri: imageUri }}
+        onError={() => setImageFailed(true)}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: FALLBACK.background }}
+        accessibilityRole="image"
+        accessibilityLabel={`${symbol} icon`}
+      />
+    );
+  }
 
   return (
     <View
@@ -105,16 +128,56 @@ function CoinGlyph({ symbol, size, color }: { symbol: string; size: number; colo
   }
 
   if (symbol === 'DAI') {
-    return <Text style={[styles.glyph, { fontSize: size, color }]}>Đ</Text>;
-  }
-  if (symbol === 'POL') {
+    // Dai: a capital D crossed by two bars.
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">
-        <Path d="M10.5 8 6 5.4 1.5 8v5.2L6 15.8 18 8.2l4.5 2.6V16L18 18.6l-4.5-2.5" stroke={color} strokeWidth={2.1} strokeLinejoin="round" fill="none" />
+        <Path
+          d="M6.5 4.5H12a7.5 7.5 0 0 1 0 15H6.5Z M9 7v10h3a5 5 0 0 0 0-10Z"
+          fill={color}
+          fillRule="evenodd"
+        />
+        <Rect x="3.5" y="9.6" width="17" height="1.7" fill={color} />
+        <Rect x="3.5" y="12.7" width="17" height="1.7" fill={color} />
       </Svg>
     );
   }
-  if (symbol === 'ETH' || symbol === 'WETH' || symbol === 'SepoliaETH') {
+
+  if (symbol === 'POL') {
+    // Polygon: two hexagons joined at a corner.
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path
+          d="M16.2 8.3 13.4 6.7v3.2l2.8 1.6 2.8-1.6V6.7l-2.8-1.6-2.8 1.6M7.8 15.7l2.8 1.6v-3.2l-2.8-1.6L5 14.1v3.2l2.8 1.6 2.8-1.6M13.4 9.9l-2.8 4.2"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.9}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      </Svg>
+    );
+  }
+
+  if (symbol === 'DOGE') {
+    return <Text style={[styles.glyph, { fontSize: size, color }]}>Ð</Text>;
+  }
+
+  if (symbol === 'XRP') {
+    // XRP: two arcs meeting in the middle, drawn as an X with open ends.
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path
+          d="M4.5 5.5 9.2 10a4 4 0 0 0 5.6 0l4.7-4.5M4.5 18.5 9.2 14a4 4 0 0 1 5.6 0l4.7 4.5"
+          fill="none"
+          stroke={color}
+          strokeWidth={2.2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    );
+  }
+
+  if (symbol === 'ETH' || symbol === 'SepoliaETH' || symbol === 'WETH') {
     // Ethereum's diamond: two stacked faces, the upper one split down the middle.
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">

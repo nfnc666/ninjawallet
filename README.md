@@ -7,8 +7,8 @@ Keys are generated on the device, encrypted with a passcode, and stored in the
 platform keychain. There is no account, no server, and no backup service.
 
 > **This wallet has not been security-audited.** It generates real keys and
-> broadcasts real transactions. It ships pointed at the Sepolia testnet on
-> purpose. Do not put funds on mainnet that you are not willing to lose.
+> broadcasts real transactions. Ethereum mainnet is selected by default.
+> For test transfers, switch to Sepolia first. Bitcoin always uses mainnet.
 
 ## Running it on a phone
 
@@ -20,10 +20,9 @@ npm install
 npm start          # scan the QR code with Expo Go (iOS: the Camera app)
 ```
 
-Every native module this app uses ships inside Expo Go, so there is no build
-step and no Xcode or Android Studio. That is deliberate: a wallet nobody can
-start is a wallet nobody can check. `npm run ios` / `npm run android` open a
-simulator instead, if you have one.
+Use a native development or internal build to check permissions, biometric
+unlock, secure storage, QR scanning and background locking on a real device.
+An Expo Go preview cannot verify the production native configuration.
 
 It starts on Ethereum. To try it without real money, switch to the Sepolia
 testnet under Settings › Network and get free test coins from a faucet.
@@ -120,7 +119,8 @@ Two things to settle before paying for anything:
   this app's cryptography and is deliberately **not** pre-set in `app.json`.
   Answer it yourself.
 
-Optional configuration, all via `EXPO_PUBLIC_*` env vars:
+Expo embeds `EXPO_PUBLIC_*` values in the app bundle. Only supply public
+configuration here. Keep private provider credentials out of the application.
 
 | Variable | Effect |
 | --- | --- |
@@ -128,7 +128,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 | `EXPO_PUBLIC_PRICE_API_URL` / `EXPO_PUBLIC_PRICE_API_KEY` | Use your own price feed |
 | `EXPO_PUBLIC_HISTORY_API_URL` | Use your own Blockscout instance |
 | `EXPO_PUBLIC_BITCOIN_API_URL` | Use your own Esplora (mempool.space / Blockstream) instance |
-| `EXPO_PUBLIC_0X_API_KEY` | **Required for swapping** — nothing else needs a key |
+| `EXPO_PUBLIC_SWAP_API_URL` | Use a different KyberSwap-compatible endpoint. Swapping needs no key |
 | `EXPO_PUBLIC_SWAP_FEE_RECIPIENT` / `EXPO_PUBLIC_SWAP_FEE_BPS` | Optional operator fee on swaps: your address and the share in basis points (1–100, i.e. at most 1%). Off unless both are valid; shown in the quote before signing |
 | `EXPO_PUBLIC_ARBITRUM_RPC_URL` / `…BASE…` / `…OPTIMISM…` / `…POLYGON…` | Use your own node on those networks |
 | `EXPO_PUBLIC_ONRAMP_URL` | Use a different fiat ramp provider |
@@ -137,7 +137,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 537 tests, incl. BIP-39/44/84 vectors
+npm test           # 553 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -166,18 +166,18 @@ Store review and what only the account holder can fill in, and
 | Ethereum balance | Real — live JSON-RPC read |
 | Ethereum send | Real — gas estimate, EIP-1559, signed and broadcast |
 | ERC-20 balances (USDC, USDT, DAI, WETH) | Real — on-chain `balanceOf`, mainnet only |
-| ERC-20 send | Real — gas quoted in ETH, balance and revert checked first |
+| ERC-20 send | Real — gas quoted in the network’s native currency, balance and revert checked first |
 | Bitcoin address (BIP-84, `bc1…`) | Real — derived from the same seed |
-| Bitcoin balance and history | Real — Esplora, keyless, one address |
+| Bitcoin balance and history | Esplora for one address. Bitcoin settings allows an explicit switch to Blockstream until restart unless a custom API is configured |
 | Bitcoin send | Real — coin selection, chosen fee rate, P2WPKH signing by @scure/btc-signer, mainnet only |
 | Bitcoin private-key import | Real sweep — compressed WIF only; moves the coins into this wallet, never stores the key |
-| Swap | Real — 0x aggregator, needs an API key, real networks only; optional disclosed operator fee |
+| Swap | Real — KyberSwap aggregator, no key needed, real networks only; the transaction is decoded and checked before signing; optional disclosed operator fee |
 | Networks | Ethereum, Arbitrum One, Base, Optimism, Polygon, Sepolia testnet — picker under Settings → Network |
 | Spot prices and portfolio total | Real — live feed, names what it could not price |
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |
 | Transaction history (coin and token) | Real — Blockscout, keyless |
 | NFT gallery | Real — Blockscout, keyless |
-| Buy / sell with fiat | Real handoff — estimate at the spot price, then a licensed ramp opens with the amount and address prefilled |
+| Buy / sell with fiat | Spot estimate and an external Transak page. Copy the address explicitly and check the network and amount on the provider site |
 | Staking | Informational — explains the routes, does not stake for you; the design's per-coin interest rates are not shown, since none are earned here |
 | Help | Real — searchable answers to what a support desk would field; no chat |
 | Activity across all assets | Real — one list from Blockscout and Esplora, grouped by day, filterable |
@@ -206,7 +206,7 @@ verify is worse than no balance, so those screens say what they cannot do.
   a malformed recipient never reaches a broadcast.
 - **The screens behind the lock.** Portfolio, send, receive and coin detail
   cannot be opened in a browser, because the wallet refuses to run without a
-  device keychain. `app/__tests__/screens.test.tsx` renders them against a
+  device keychain. `tests/screens.test.tsx` renders them against a
   mocked wallet and asserts on visible text, so they are not shipped unseen.
 
 ## Security notes
@@ -237,7 +237,7 @@ Decisions worth knowing about before trusting this with anything:
   it can reach a balance line.
 - **Approvals are for the exact amount, never unlimited.** Infinite approvals
   are convenient and are also how a later contract bug drains a wallet months
-  after the trade. The cost is one approval per swap.
+  after the trade. A remaining insufficient allowance can also require a reset.
 - **Slippage above 5% is refused.** Looser than that is far more likely to be a
   mistake than an intent, and it is exactly what a sandwich attack feeds on.
 - **An incoherent quote is not signed.** A quote whose minimum output exceeds
@@ -285,10 +285,11 @@ Decisions worth knowing about before trusting this with anything:
 - **A copied recovery phrase is wiped from the clipboard after 60 seconds.** It
   cannot reach a copy the system already synced to another device, which the
   warning before copying says.
-- **Swaps only go to 0x's AllowanceHolder.** Both the swap transaction and any
-  approval must name the AllowanceHolder address written into the code; a
-  quote naming any other contract is refused, even if it comes from the
-  configured endpoint.
+- **Swaps use the pinned KyberSwap router.** Each quote expires after 30 seconds.
+  The wallet checks the tokens, amount, receiver, minimum return, fee recipient
+  and router, and estimates gas on the selected network. A residual allowance
+  that needs resetting, a new approval and the swap each require separate
+  confirmation.
 - **Face ID unlocks, the passcode always works.** With Face ID on, the
   passcode is kept in the keychain behind the system's biometric check and
   handed over only after it passes. The keystore itself is never behind

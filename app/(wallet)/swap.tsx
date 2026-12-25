@@ -99,8 +99,9 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
   const busy = stage === 'pricing' || stage === 'approving' || stage === 'swapping';
 
   const address = hideBalances ? null : addresses?.evm ?? null;
-  const native = useBalance(network, isNativeToken(sellToken) ? address : null);
-  const erc20 = useTokenBalances(network, isNativeToken(sellToken) ? null : address);
+  const native = useBalance(network, address);
+  const erc20 = useTokenBalances(network, address);
+  const receivedBalance = isNativeToken(buyToken) ? native.value : erc20.balances[buyToken.symbol];
   const balance = isNativeToken(sellToken) ? native.value : erc20.balances[sellToken.symbol];
   const available = hideBalances
     ? '••••••'
@@ -135,6 +136,11 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
 
   const loadReview = async () => {
     if (addresses === null || input.value === null) return;
+    if (!hideBalances && balance != null && input.value > balance) {
+      setError(`You only have ${available} ${sellToken.symbol}.`);
+      setStage('compose');
+      return;
+    }
     setReview(null);
     setStage('pricing');
     try {
@@ -290,7 +296,9 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
               </Card>
               <Text style={styles.quoteNote}>
                 {needsApproval(quote)
-                  ? `Approve 0x AllowanceHolder to spend exactly ${formatTokenAmount(quote.sellAmount, sellToken, sellToken.decimals)} ${sellToken.symbol}. The swap needs a separate confirmation and fee.`
+                  ? quote.resetAllowance
+                    ? `Clear the previous ${sellToken.symbol} allowance for KyberSwap. Approval and swap each require another confirmation and fee.`
+                    : `Approve KyberSwap to spend exactly ${formatTokenAmount(quote.sellAmount, sellToken, sellToken.decimals)} ${sellToken.symbol}. The swap needs a separate confirmation and fee.`
                   : 'Confirming sends this swap. Network fees may apply even if the swap fails.'}
               </Text>
               {!busy && <Button variant="ghost" label="Edit swap" onPress={invalidate} />}
@@ -303,6 +311,12 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
                 disabled={busy}
                 amount={amount}
                 available={available}
+                onMax={!hideBalances && !isNativeToken(sellToken) && balance != null && balance > 0n
+                  ? () => {
+                      if (inFlight.current) return;
+                      setAmount(available);
+                      invalidate();
+                    } : undefined}
                 onAmountChange={(text) => {
                   if (inFlight.current) return;
                   setAmount(text);
@@ -339,6 +353,8 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
                 token={buyToken}
                 disabled={busy}
                 amount="—"
+                available={hideBalances ? '••••••' : receivedBalance == null ? '—'
+                  : formatTokenAmount(receivedBalance, buyToken, buyToken.decimals)}
                 onPick={() => setPicking('buy')}
               />
 
@@ -388,7 +404,7 @@ function SwapForm({ initialSell }: { initialSell?: string }) {
           </View>
         ) : (
           <Button
-            label={!quote ? 'Get quote' : needsApproval(quote) ? `Approve ${sellToken.symbol}` : 'Confirm swap'}
+            label={!quote ? 'Get quote' : quote.resetAllowance ? 'Clear allowance' : needsApproval(quote) ? `Approve ${sellToken.symbol}` : 'Confirm swap'}
             disabled={input.value === null || addresses === null}
             onPress={proceed}
           />
@@ -428,6 +444,7 @@ function TokenCard({
   amount,
   disabled,
   available,
+  onMax,
   onAmountChange,
   onPick,
 }: {
@@ -436,6 +453,7 @@ function TokenCard({
   amount: string;
   disabled: boolean;
   available?: string;
+  onMax?: () => void;
   onAmountChange?: (text: string) => void;
   onPick: () => void;
 }) {
@@ -474,7 +492,14 @@ function TokenCard({
         </Pressable>
       </View>
       {available !== undefined && (
-        <Text style={styles.tokenName}>Available {available} {token.symbol}</Text>
+        <View style={styles.balanceRow}>
+          <Text style={[styles.tokenName, { flexShrink: 1 }]}>Available {available} {token.symbol}</Text>
+          {onMax ? (
+            <Pressable accessibilityRole="button" disabled={disabled} accessibilityLabel="Use maximum" onPress={onMax} hitSlop={8}>
+              <Text style={styles.max}>Max</Text>
+            </Pressable>
+          ) : null}
+        </View>
       )}
     </Card>
   );
@@ -530,6 +555,8 @@ function QuoteRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  balanceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
+  max: { ...typography.bodySmall, color: colors.accent },
   flex: { flex: 1 },
   body: { gap: spacing.md, paddingBottom: spacing.xxl },
   swapCard: { gap: spacing.md, padding: spacing.xl },

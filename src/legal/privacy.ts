@@ -25,7 +25,7 @@ export const PRIVACY_SERVICES: PrivacyService[] = [
   { name: 'mempool.space', host: 'mempool.space', purpose: 'Bitcoin balance, history, fees and sending transactions' },
   { name: 'Blockstream', host: 'blockstream.info', purpose: 'Alternative Bitcoin service, only if you switch to it in Bitcoin settings' },
   { name: 'CoinGecko', host: 'coingecko.com', purpose: 'Prices, charts and markets' },
-  { name: '0x', host: '0x.org', purpose: 'Swap quotes, only when you ask for one' },
+  { name: 'KyberSwap', host: 'kyberswap.com', purpose: 'Swap quotes, only when you ask for one' },
   { name: 'IPFS gateway', host: 'ipfs.io', purpose: 'NFT images' },
 ];
 

@@ -54,6 +54,11 @@ describe('fetchBitcoinBalance', () => {
     expect(bitcoinExplorer.address(ADDRESS)).toBe(`https://blockstream.info/address/${ADDRESS}`);
   });
 
+  it('does not count missing explorer totals as a zero balance', async () => {
+    mockFetch({ body: { chain_stats: {}, mempool_stats: {} } });
+    await expect(fetchBitcoinBalance(ADDRESS)).rejects.toThrow(/incomplete/i);
+  });
+
   it('reports funded minus spent', async () => {
     mockFetch({
       body: {
@@ -91,7 +96,8 @@ describe('fetchBitcoinBalance', () => {
   });
 
   it('reads zero for an address the explorer has never seen', async () => {
-    mockFetch({ body: { chain_stats: {}, mempool_stats: {} } });
+    const empty = { funded_txo_sum: 0, spent_txo_sum: 0, tx_count: 0 };
+    mockFetch({ body: { chain_stats: empty, mempool_stats: empty } });
     const balance = await fetchBitcoinBalance(ADDRESS);
     expect(balance.confirmed).toBe(0n);
     expect(balance.txCount).toBe(0);

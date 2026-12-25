@@ -12,7 +12,7 @@ decide or fill in. Nothing here is submitted automatically.
 | Camera purpose string | `app.json` › expo-camera plugin |
 | Face ID purpose string | `app.json` › expo-local-authentication / expo-secure-store |
 | Launches on iOS 27 (scene lifecycle) | `app.json` › expo-build-properties `enableSceneSupport` |
-| No account, so no account-deletion flow needed | Erasing the wallet removes everything it stored |
+| No account, so no account-deletion flow needed | Use Erase wallet to remove wallet keys. Test deletion and reinstall separately |
 | No developer-facing messages shown to users | Swap shows a plain notice when it is not configured |
 | Recovery phrase protected on screen | Screen recording blocked, screenshot warning (`src/security`) |
 | Passcode brute force slowed | Waits after 5 wrong attempts, kept across restarts |
@@ -37,10 +37,8 @@ decide or fill in. Nothing here is submitted automatically.
 5. **Support URL and privacy policy URL.** Both must be public web pages.
 6. **Network default.** Decided: the app starts on Ethereum. The Sepolia
    test network stays available under Settings › Network.
-7. **Swap.** Needs a 0x API key set as an EAS environment variable
-   (`EXPO_PUBLIC_0X_API_KEY`); without it the Swap tab says swapping is not
-   available yet.
-8. **Fiat purchases.** "Buy" and "Sell" open Transak in the browser. Check
+7. **Swap.** Works without any key, through the KyberSwap aggregator.
+8. **Fiat purchases.** "Buy" and "Sell" open public Transak pages without prefilling an address or amount. Check the network, asset and provider availability, and confirm
    that this is allowed in every country you release in.
 9. **Screenshots and description.** Required sizes for the iPhone 6.9" class.
    Do not claim audits or "military-grade" security that has not been

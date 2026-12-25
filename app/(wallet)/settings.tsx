@@ -48,8 +48,8 @@ export default function Settings() {
         </Section>
 
         <Section title="Addresses">
-          <AddressRow label="Ethereum" value={addresses?.evm ?? null} />
-          <AddressRow label="Bitcoin" value={addresses?.bitcoin ?? null} />
+          <AddressRow label={network.name} value={addresses?.evm ?? null} />
+          <AddressRow label="Bitcoin mainnet" value={addresses?.bitcoin ?? null} />
         </Section>
 
         <Section title="Security">

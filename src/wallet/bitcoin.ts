@@ -102,8 +102,11 @@ export async function fetchBitcoinBalance(address: string): Promise<BitcoinBalan
 }
 
 function netOf(stats: EsploraStats | undefined): bigint {
-  const funded = toSats(stats?.funded_txo_sum) ?? 0n;
-  const spent = toSats(stats?.spent_txo_sum) ?? 0n;
+  const funded = toSats(stats?.funded_txo_sum);
+  const spent = toSats(stats?.spent_txo_sum);
+  if (funded === null || spent === null) {
+    throw new BitcoinUnavailableError('The explorer returned incomplete Bitcoin balance data.');
+  }
   return funded - spent;
 }
 

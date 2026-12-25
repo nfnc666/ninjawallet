@@ -55,7 +55,7 @@ export function usePortfolio() {
     const change = traded ? changeFor(symbol, coins) : null;
     const note = held === null ? (source.loading ? 'Loading…' : 'Unavailable')
       : traded && price === undefined && !spot.loading ? 'No price' : undefined;
-    return { asset, held, value, change, note, pending: held === null && source.loading };
+    return { asset, held, value, price, change, note, pending: held === null && source.loading };
   });
 
   const { total, unpriced } = portfolioTotal(holdings, spot.prices);

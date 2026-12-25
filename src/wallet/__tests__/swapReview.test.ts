@@ -1,7 +1,7 @@
 import { Interface, toBeHex } from 'ethers';
 
 import { ERC20_ABI } from '../erc20';
-import { ALLOWANCE_HOLDER, reviewSwap, submitSwapStep, type SwapQuote } from '../swap';
+import { SWAP_ROUTER, reviewSwap, submitSwapStep, type SwapQuote } from '../swap';
 import { findToken } from '../tokens';
 
 const mockTaker = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
@@ -38,7 +38,7 @@ const native: SwapQuote = {
   allowanceShortfall: null,
   operatorFeeBps: 0,
   slippageBps: 100,
-  transaction: { to: ALLOWANCE_HOLDER, data: '0xdeadbeef', value: 10n ** 18n, gas: 999_999_999n },
+  transaction: { to: SWAP_ROUTER, data: '0xdeadbeef', value: 10n ** 18n, gas: 999_999_999n },
   rate: 1,
 };
 
@@ -61,7 +61,7 @@ it('derives a local gas cap and uses only the reviewed fee, even with a huge rou
   await submitSwapStep({ review, networkId: 'ethereum', phrase: 'unused' });
   expect(mockVerify).toHaveBeenCalledTimes(2);
   expect(mockSend).toHaveBeenCalledWith({
-    to: ALLOWANCE_HOLDER,
+    to: SWAP_ROUTER,
     data: native.transaction.data,
     value: native.sellAmount,
     gasLimit: 120_000n,
@@ -77,7 +77,7 @@ it('prices the exact approval and cannot submit the swap in the same step', asyn
     sellToken: usdc,
     buyToken: eth,
     sellAmount: 123n,
-    allowanceTarget: ALLOWANCE_HOLDER,
+    allowanceTarget: SWAP_ROUTER,
     allowanceShortfall: 123n,
     transaction: { ...native.transaction, value: 0n },
   };
@@ -86,13 +86,34 @@ it('prices the exact approval and cannot submit the swap in the same step', asyn
   const review = await reviewSwap(quote);
   const approval = {
     to: usdc.address,
-    data: new Interface(ERC20_ABI).encodeFunctionData('approve', [ALLOWANCE_HOLDER, 123n]),
+    data: new Interface(ERC20_ABI).encodeFunctionData('approve', [SWAP_ROUTER, 123n]),
     value: 0n,
   };
   expect(mockProvider.estimateGas).toHaveBeenCalledWith({ ...approval, from: mockTaker });
   await submitSwapStep({ review, networkId: 'ethereum', phrase: 'unused' });
   expect(mockSend).toHaveBeenCalledTimes(1);
   expect(mockSend).toHaveBeenCalledWith(expect.objectContaining(approval));
+});
+
+it('reviews a separate zero approval for a leftover allowance and rejects a changed state', async () => {
+  const quote = {
+    ...native, sellToken: usdc, buyToken: eth, sellAmount: 123n,
+    allowanceTarget: SWAP_ROUTER, allowanceShortfall: 123n, resetAllowance: true,
+    transaction: { ...native.transaction, value: 0n },
+  };
+  mockProvider.call.mockImplementation(async ({ data }: { data: string }) =>
+    toBeHex(data.startsWith('0x70a08231') ? 123n : 50n, 32));
+  const review = await reviewSwap(quote);
+  expect(mockSend).not.toHaveBeenCalled();
+  await submitSwapStep({ review, networkId: 'ethereum', phrase: 'unused' });
+  expect(mockSend).toHaveBeenCalledTimes(1);
+  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({
+    to: usdc.address,
+    data: new Interface(ERC20_ABI).encodeFunctionData('approve', [SWAP_ROUTER, 0n]),
+  }));
+  mockProvider.call.mockImplementation(async ({ data }: { data: string }) =>
+    toBeHex(data.startsWith('0x70a08231') ? 123n : 0n, 32));
+  await expect(reviewSwap(quote)).rejects.toThrow(/approval changed/i);
 });
 
 it('rejects insufficient gas funds even if the balance covers the sale itself', async () => {
