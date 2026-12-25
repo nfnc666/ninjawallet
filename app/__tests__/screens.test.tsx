@@ -1283,6 +1283,17 @@ describe('every screen speaks the chosen language', () => {
     }
     expect([...new Set(missed)]).toEqual([]);
   });
+
+  it.each(SCREENS)('%s renders in German', (_name, load, arrange) => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockTokens.balances = { USDC: parseUnits('250', 6) };
+    mockPrices.prices = { ETH: 2_000, USDC: 1, BTC: 40_000 };
+    arrange?.();
+    setActiveLanguage('de');
+    // Nothing a screen does may depend on the wording: it has to come up in
+    // German exactly as it does in English.
+    expect(() => render(load())).not.toThrow();
+  });
 });
 
 describe('language', () => {

@@ -137,7 +137,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 607 tests, incl. BIP-39/44/84 vectors
+npm test           # 644 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
