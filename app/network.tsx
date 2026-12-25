@@ -1,10 +1,11 @@
 import React from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/components';
 import { Rise, staggerDelay } from '@/motion';
+import { openExternal } from '@/wallet/openExternal';
 import { NETWORKS, type NetworkId } from '@/wallet/networks';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -102,7 +103,7 @@ export default function NetworkPicker() {
         {network.faucetUrl !== undefined ? (
           <Pressable
             accessibilityRole="link"
-            onPress={() => Linking.openURL(network.faucetUrl as string)}
+            onPress={() => openExternal(network.faucetUrl as string)}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
           >
             <View style={styles.rowText}>

@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
+import { useSecretOnScreen } from '@/security/useSecretOnScreen';
+import { decodePrivateKey, SweepKeyError } from '@/wallet/bitcoinSweep';
 import { parsePaymentCode, UnreadablePaymentCodeError } from '@/wallet/paymentUri';
 import { setScannedKey, setScannedPayment } from '@/wallet/scanResult';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -24,20 +26,26 @@ export default function Scan() {
   // Guards against the camera firing the same code repeatedly while the
   // navigation away is still in flight.
   const handled = useRef(false);
+  const importing = chain === 'key';
+  useSecretOnScreen(importing);
+  const title = importing ? 'Scan private key' : 'Scan QR code';
 
   const onScanned = ({ data }: { data: string }) => {
     if (handled.current) return;
 
-    // Scanning a paper wallet's private key. Handed over as scanned; the
-    // import screen decodes it and says what is wrong with it, if anything.
-    if (chain === 'key') {
-      handled.current = true;
-      setScannedKey(data.trim());
-      router.back();
+    if (!router.canGoBack()) {
+      setError('Start scanning from a transfer or Bitcoin import.');
       return;
     }
 
     try {
+      if (importing) {
+        decodePrivateKey(data).fill(0);
+        handled.current = true;
+        setScannedKey(data.trim());
+        router.back();
+        return;
+      }
       const request = parsePaymentCode(data);
 
       if (chain !== undefined && request.chain !== chain) {
@@ -53,7 +61,7 @@ export default function Scan() {
       router.back();
     } catch (caught) {
       setError(
-        caught instanceof UnreadablePaymentCodeError
+        caught instanceof UnreadablePaymentCodeError || caught instanceof SweepKeyError
           ? caught.message
           : 'That QR code could not be read.',
       );
@@ -63,7 +71,8 @@ export default function Scan() {
   if (permission === null) {
     return (
       <ScreenBackground>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={title} />
+        <Text style={styles.body}>Checking camera access…</Text>
       </ScreenBackground>
     );
   }
@@ -71,7 +80,7 @@ export default function Scan() {
   if (!permission.granted) {
     return (
       <ScreenBackground>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={title} />
         <View style={styles.permission}>
           <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
           <Text style={styles.headline}>Camera access needed</Text>
@@ -80,14 +89,18 @@ export default function Scan() {
             or sent anywhere.
           </Text>
           {permission.canAskAgain ? (
-            <Button label="Allow camera" onPress={requestPermission} />
+            <Button
+              label="Allow camera"
+              onPress={() => requestPermission().catch(() => setError('Could not request camera access.'))}
+            />
           ) : (
             <Button
               label="Open settings"
               variant="ghost"
-              onPress={() => Linking.openSettings()}
+              onPress={() => Linking.openSettings().catch(() => setError('Could not open settings.'))}
             />
           )}
+          {error ? <Text style={styles.body}>{error}</Text> : null}
         </View>
       </ScreenBackground>
     );
@@ -96,7 +109,7 @@ export default function Scan() {
   return (
     <ScreenBackground padded={false}>
       <View style={styles.header}>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={title} />
       </View>
 
       <View style={styles.viewfinder}>
@@ -105,6 +118,7 @@ export default function Scan() {
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onBarcodeScanned={onScanned}
+          onMountError={() => setError('Camera unavailable. Close the scanner and enter the details manually.')}
         />
 
         {/* figma: four corner brackets, no full frame */}
@@ -116,11 +130,12 @@ export default function Scan() {
         </View>
       </View>
 
-      <View style={styles.footer}>
-        <Text style={styles.headline}>Point at a payment code</Text>
+      <ScrollView contentContainerStyle={styles.footer}>
+        <Text style={styles.headline}>{importing ? 'Scan a Bitcoin key' : 'Point at a payment code'}</Text>
         <Text style={styles.body}>
-          Works with a plain address or a payment link. The address is filled in for you — check it
-          matches before you send.
+          {importing
+            ? 'Use a compressed Bitcoin mainnet key starting with K or L. Keep it private.'
+            : 'Scan an address or payment link. Verify the recipient and network before sending.'}
         </Text>
 
         {error !== null ? (
@@ -129,7 +144,7 @@ export default function Scan() {
             <Text style={styles.errorText}>{error}</Text>
           </Card>
         ) : null}
-      </View>
+      </ScrollView>
     </ScreenBackground>
   );
 }
@@ -164,7 +179,7 @@ const styles = StyleSheet.create({
   topRight: { top: 0, right: 0, borderTopWidth: THICKNESS, borderRightWidth: THICKNESS },
   bottomLeft: { bottom: 0, left: 0, borderBottomWidth: THICKNESS, borderLeftWidth: THICKNESS },
   bottomRight: { bottom: 0, right: 0, borderBottomWidth: THICKNESS, borderRightWidth: THICKNESS },
-  footer: { flex: 1, gap: spacing.md, padding: spacing.xl, alignItems: 'center' },
+  footer: { gap: spacing.md, padding: spacing.xl, alignItems: 'center' },
   permission: {
     flex: 1,
     alignItems: 'center',

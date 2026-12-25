@@ -33,6 +33,17 @@ describe('guardTarget', () => {
     expect(guardTarget('locked', ['(onboarding)', 'unlock'])).toBeNull();
   });
 
+  it.each(['intro', 'welcome', 'create', 'restore', 'backup', 'verify', 'passcode'])(
+    'keeps a locked wallet out of the %s screen even via a deep link',
+    (route) => {
+      expect(guardTarget('locked', ['(onboarding)', route])).toBe('/(onboarding)/unlock');
+    },
+  );
+
+  it('leaves the unlock screen when the device no longer has a wallet', () => {
+    expect(guardTarget('no-wallet', ['(onboarding)', 'unlock'])).toBe('/(onboarding)/welcome');
+  });
+
   it('leaves the entry gate alone, which routes by itself', () => {
     expect(guardTarget('locked', [])).toBeNull();
     expect(guardTarget('no-wallet', [])).toBeNull();

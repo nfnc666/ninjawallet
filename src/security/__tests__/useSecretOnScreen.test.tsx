@@ -35,6 +35,19 @@ beforeEach(() => {
 });
 
 describe('useSecretOnScreen', () => {
+  it('keeps overlapping screens independent during navigation', () => {
+    let tree!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(<><Probe visible /><Probe visible /></>);
+    });
+    const [first, second] = mockCapture.prevent.mock.calls;
+    expect(first?.[0]).not.toEqual(second?.[0]);
+    act(() => tree.update(<><Probe visible={false} /><Probe visible /></>));
+    expect(mockCapture.allow).toHaveBeenCalledWith(first?.[0]);
+    expect(mockCapture.allow).not.toHaveBeenCalledWith(second?.[0]);
+    act(() => tree.unmount());
+  });
+
   it('blocks capture only while the phrase is visible, and lifts it after', () => {
     let tree!: TestRenderer.ReactTestRenderer;
     act(() => {

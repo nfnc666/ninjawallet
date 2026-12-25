@@ -37,7 +37,7 @@ export function CoinRow({
   return (
     <PressableScale
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${name}${balance ? `, ${balance}` : ''}`}
+      accessibilityLabel={[name, balance, value, note].filter(Boolean).join(', ')}
       disabled={onPress === undefined}
       onPress={onPress}
       pressedScale={0.98}
@@ -52,12 +52,12 @@ export function CoinRow({
         </View>
 
         <View style={styles.right}>
+          {value ? <Text style={styles.value}>{value}</Text> : null}
           {changePercent !== undefined ? (
             <Text style={[styles.change, { color: isPositive ? colors.positive : colors.negative }]}>
               {isPositive ? '↑' : '↓'} {Math.abs(changePercent).toFixed(2)}%
             </Text>
           ) : null}
-          {value ? <Text style={styles.value}>{value}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
         </View>
       </View>
@@ -70,12 +70,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 68,
     borderRadius: radius.card,
     backgroundColor: colors.surface,
-  },
-  pressed: {
-    backgroundColor: colors.surfacePressed,
   },
   text: {
     flex: 1,
@@ -91,7 +90,7 @@ const styles = StyleSheet.create({
   right: {
     gap: 2,
     alignItems: 'flex-end',
-    flexShrink: 0,
+    maxWidth: '50%',
   },
   name: {
     ...typography.body,
@@ -102,10 +101,12 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   change: {
-    ...typography.bodySmall,
+    ...typography.caption,
   },
   value: {
-    ...typography.bodySmall,
+    ...typography.body,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
     color: colors.text,
     textAlign: 'right',
   },

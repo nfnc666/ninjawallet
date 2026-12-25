@@ -9,25 +9,27 @@ import { colors, radius, spacing, typography } from '@/theme';
 
 interface HistoryRowProps {
   entry: HistoryEntry;
+  hidden?: boolean;
   /** Which coin the amount is in — ether and bitcoin render the same row. */
   unit: CoinUnit;
   onPress?: () => void;
 }
 
 /** One transaction: direction, counterparty, amount and when it happened. */
-export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
+export function HistoryRow({ entry, unit, onPress, hidden = false }: HistoryRowProps) {
   const outgoing = entry.direction === 'out';
   const label =
     entry.direction === 'self' ? 'To yourself' : outgoing ? 'Sent' : 'Received';
 
   // A reverted transaction still cost a fee, so it is shown rather than hidden,
   // but its amount never moved — saying otherwise would misreport the balance.
-  const amountPrefix = entry.succeeded ? (outgoing ? '−' : '+') : '';
+  const amountPrefix = entry.succeeded && entry.direction !== 'self' ? (outgoing ? '−' : '+') : '';
+  const amount = hidden ? '••••••' : amountPrefix + formatAmount(entry.value, unit);
 
   return (
     <PressableScale
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${label} ${formatAmount(entry.value, unit)} ${unit.symbol}`}
+      accessibilityLabel={`${entry.succeeded ? label : 'Failed'} ${amount} ${unit.symbol}`}
       disabled={onPress === undefined}
       onPress={onPress}
       pressedScale={0.98}
@@ -61,12 +63,11 @@ export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
           <Text
             style={[
               styles.amount,
-              entry.succeeded && !outgoing && styles.amountIn,
+              entry.succeeded && entry.direction === 'in' && styles.amountIn,
               !entry.succeeded && styles.amountFailed,
             ]}
           >
-            {amountPrefix}
-            {formatAmount(entry.value, unit)} {unit.symbol}
+            {amount} {unit.symbol}
           </Text>
           <Text style={styles.when}>{formatWhen(entry.timestamp)}</Text>
         </View>
@@ -112,7 +113,7 @@ const styles = StyleSheet.create({
   right: {
     gap: 2,
     alignItems: 'flex-end',
-    flexShrink: 0,
+    maxWidth: '55%',
   },
   title: {
     ...typography.body,

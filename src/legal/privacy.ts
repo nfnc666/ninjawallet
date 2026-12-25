@@ -6,7 +6,7 @@
  * contacts by default; a test checks that each default endpoint in the code
  * is named here, so a new service cannot be added without being disclosed.
  */
-export const PRIVACY_UPDATED = '7 December 2026';
+export const PRIVACY_UPDATED = '22 December 2026';
 
 export const PRIVACY_SUMMARY =
   'Ninja Wallet has no account, no server and no analytics. The developers do not collect, ' +
@@ -23,6 +23,7 @@ export const PRIVACY_SERVICES: PrivacyService[] = [
   { name: 'PublicNode', host: 'publicnode.com', purpose: 'Balances, fees and sending transactions on Ethereum and the other EVM networks' },
   { name: 'Blockscout', host: 'blockscout.com', purpose: 'Transaction and token history, NFTs' },
   { name: 'mempool.space', host: 'mempool.space', purpose: 'Bitcoin balance, history, fees and sending transactions' },
+  { name: 'Blockstream', host: 'blockstream.info', purpose: 'Alternative Bitcoin service, only if you switch to it in Bitcoin settings' },
   { name: 'CoinGecko', host: 'coingecko.com', purpose: 'Prices, charts and markets' },
   { name: '0x', host: '0x.org', purpose: 'Swap quotes, only when you ask for one' },
   { name: 'IPFS gateway', host: 'ipfs.io', purpose: 'NFT images' },
@@ -62,15 +63,15 @@ export const PRIVACY_SECTIONS = [
   {
     title: 'Camera and Face ID',
     body:
-      'The camera is used only to read a payment QR code while the scanner is open; no image ' +
-      'is stored or sent. Face ID or fingerprint is checked by the operating system; the app ' +
+      'The camera reads payment and Bitcoin import QR codes locally. No image is stored or sent. ' +
+      'The operating system checks Face ID or your fingerprint. The app ' +
       'never receives your biometric data.',
   },
   {
     title: 'Deleting your data',
     body:
-      'Erase the wallet in Settings, or delete the app, and everything it stored on the device ' +
-      'is removed. Since we hold nothing, there is nothing for us to delete.',
+      'Use Erase wallet in Settings to remove wallet keys from this device. Keep your recovery words safe. ' +
+      'On iOS, keychain data may survive uninstalling the app. Public blockchain records remain visible.',
   },
   {
     title: 'Children',

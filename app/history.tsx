@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -21,6 +20,8 @@ import {
 } from '@/wallet/activity';
 import { bitcoinExplorer } from '@/wallet/bitcoin';
 import { formatAmount, shortenAddress } from '@/wallet/chain';
+import { openExternal } from '@/wallet/openExternal';
+import { HIDDEN } from '@/wallet/usePortfolio';
 import { useActivity } from '@/wallet/useActivity';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -43,7 +44,7 @@ const FILTERS: { id: ActivityFilter; label: string }[] = [
  * as the transfers it is made of.
  */
 export default function History() {
-  const { network, addresses } = useWallet();
+  const { network, addresses, hideBalances } = useWallet();
   const activity = useActivity(network, addresses?.evm ?? null, addresses?.bitcoin ?? null);
   const [filter, setFilter] = useState<ActivityFilter>('all');
 
@@ -104,7 +105,7 @@ export default function History() {
 
         {activity.loading && activity.items.length === 0 ? (
           <ActivityIndicator color={colors.text} style={styles.spinner} />
-        ) : groups.length === 0 ? (
+        ) : groups.length === 0 && activity.failed.length ? null : groups.length === 0 ? (
           <Card style={styles.notice}>
             <Ionicons name="time-outline" size={20} color={colors.textMuted} />
             <Text style={styles.noticeText}>
@@ -126,8 +127,9 @@ export default function History() {
                   <Rise key={item.key} delay={delay}>
                     <ActivityCard
                       item={item}
+                      hidden={hideBalances}
                       onPress={() =>
-                        Linking.openURL(
+                        openExternal(
                           item.chain === 'bitcoin'
                             ? bitcoinExplorer.tx(item.entry.hash)
                             : network.explorerTxUrl(item.entry.hash),
@@ -164,13 +166,13 @@ function kindOf(item: ActivityItem): {
 }
 
 /** figma: type and date on top, coin and amount in the middle, detail below. */
-function ActivityCard({ item, onPress }: { item: ActivityItem; onPress: () => void }) {
+function ActivityCard({ item, hidden, onPress }: { item: ActivityItem; hidden: boolean; onPress: () => void }) {
   const { entry, symbol, unit } = item;
   const kind = kindOf(item);
   const outgoing = entry.direction === 'out';
   // A failed transfer still cost a fee, but its amount never moved.
   const sign = !entry.succeeded ? '' : outgoing ? '−' : entry.direction === 'in' ? '+' : '';
-  const amount = `${sign}${formatAmount(entry.value, unit)} ${symbol}`;
+  const amount = hidden ? `${HIDDEN} ${symbol}` : `${sign}${formatAmount(entry.value, unit)} ${symbol}`;
 
   return (
     <PressableScale
@@ -207,7 +209,7 @@ function ActivityCard({ item, onPress }: { item: ActivityItem; onPress: () => vo
               : `${outgoing ? 'To' : 'From'} ${shortenAddress(entry.counterparty)}`}
           </Text>
           <Text style={styles.fee}>
-            {entry.fee !== null && entry.fee > 0n && item.chain === 'bitcoin'
+            {!hidden && entry.fee !== null && entry.fee > 0n && item.chain === 'bitcoin'
               ? `Fee ${formatAmount(entry.fee, unit)} ${symbol}`
               : item.chain === 'bitcoin'
                 ? 'Bitcoin'
@@ -215,6 +217,7 @@ function ActivityCard({ item, onPress }: { item: ActivityItem; onPress: () => vo
           </Text>
         </View>
         <Text
+          adjustsFontSizeToFit
           style={[styles.amount, { color: kind.tone }, !entry.succeeded && styles.amountFailed]}
           numberOfLines={1}
         >
@@ -271,6 +274,6 @@ const styles = StyleSheet.create({
   cardText: { flex: 1, gap: 2 },
   party: { ...typography.body, color: colors.text },
   fee: { ...typography.caption, color: colors.textMuted },
-  amount: { ...typography.body, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  amount: { ...typography.body, fontVariant: ['tabular-nums'], maxWidth: '53%' },
   amountFailed: { color: colors.textMuted, textDecorationLine: 'line-through' },
 });

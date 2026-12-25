@@ -1,6 +1,6 @@
 # Ninja Wallet – Privacy Policy
 
-_Last updated: 7 December 2026_
+_Last updated: 22 December 2026_
 
 **Ninja Wallet has no account, no server and no analytics. The developers do not collect, store or receive any of your data.**
 
@@ -23,6 +23,7 @@ To show balances and send transactions, the app asks public blockchain services 
 | PublicNode | publicnode.com | Balances, fees and sending transactions on Ethereum and the other EVM networks |
 | Blockscout | blockscout.com | Transaction and token history, NFTs |
 | mempool.space | mempool.space | Bitcoin balance, history, fees and sending transactions |
+| Blockstream | blockstream.info | Alternative Bitcoin service, only if you switch to it in Bitcoin settings |
 | CoinGecko | coingecko.com | Prices, charts and markets |
 | 0x | 0x.org | Swap quotes, only when you ask for one |
 | IPFS gateway | ipfs.io | NFT images |
@@ -40,11 +41,11 @@ To show balances and send transactions, the app asks public blockchain services 
 
 ## Camera and Face ID
 
-The camera is used only to read a payment QR code while the scanner is open; no image is stored or sent. Face ID or fingerprint is checked by the operating system; the app never receives your biometric data.
+The camera reads payment and Bitcoin import QR codes locally. No image is stored or sent. The operating system checks Face ID or your fingerprint. The app never receives your biometric data.
 
 ## Deleting your data
 
-Erase the wallet in Settings, or delete the app, and everything it stored on the device is removed. Since we hold nothing, there is nothing for us to delete.
+Use Erase wallet in Settings to remove wallet keys from this device. Keep your recovery words safe. On iOS, keychain data may survive uninstalling the app. Public blockchain records remain visible.
 
 ## Children
 

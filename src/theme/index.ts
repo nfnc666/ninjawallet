@@ -9,9 +9,9 @@
 
 export const colors = {
   /** Page background — deep aubergine behind every screen. */
-  background: '#190E23',
+  background: '#150F20',
   /** Slightly lifted background used by sheets and the tab bar. */
-  backgroundElevated: '#221430',
+  backgroundElevated: '#1E162A',
 
   /** figma: card / list-row fill, rgba(189,189,189,0.1) */
   surface: 'rgba(189, 189, 189, 0.10)',
@@ -24,20 +24,21 @@ export const colors = {
   /** figma: primary text */
   text: '#FFFFFF',
   /** figma: secondary text on list rows */
-  textMuted: '#8A8F9E',
+  textMuted: '#B3AABD',
   /** Text on top of a light (white) surface. */
   textInverse: '#101010',
 
   /** figma: positive change indicator */
+  accent: '#FFAA71',
   positive: '#00C7BE',
   /** figma: negative change indicator */
-  negative: '#FF453A',
+  negative: '#FF757B',
   warning: '#FFB020',
 
   /** Brand gradient — violet to orange, used on primary buttons and heroes. */
   gradient: ['#B02FCB', '#F07A24'] as const,
   /** Hero gradient on welcome / balance cards, a touch more magenta. */
-  gradientHero: ['#8B2BD9', '#D93C86', '#F0894A'] as const,
+  gradientHero: ['#7028B4', '#AA316F', '#D76139'] as const,
 
   /** Overlay used by the glass button on the welcome screen. */
   glass: 'rgba(255, 255, 255, 0.10)',
@@ -74,7 +75,7 @@ export const spacing = {
 
 export const radius = {
   /** figma: coin row / card corner radius */
-  card: 10,
+  card: 16,
   input: 12,
   sheet: 24,
   /** figma: buttons are fully rounded (border-radius 100) */

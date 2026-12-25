@@ -1,11 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { router } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
 import { MIN_PASSCODE_LENGTH } from '@/wallet/keystore';
-import { clearDraftPhrase, getDraftPhrase } from '@/wallet/onboardingDraft';
+import { clearDraftPhrase, getReadyDraft } from '@/wallet/onboardingDraft';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing, typography } from '@/theme';
 
@@ -16,7 +16,8 @@ export default function SetPasscode() {
   // wallet is saved, while this screen can still be mounted under the next
   // one; reading it on every render sent a freshly created wallet back to
   // the welcome screen.
-  const [phrase] = useState(getDraftPhrase);
+  const [draft] = useState(getReadyDraft);
+  const saving = useRef(false);
 
   const [passcode, setPasscode] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -26,22 +27,25 @@ export default function SetPasscode() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (phrase === null) router.replace('/(onboarding)/welcome');
-  }, [phrase]);
+    if (draft === null) router.replace('/(onboarding)/welcome');
+  }, [draft]);
 
   useEffect(() => {
-    (async () => {
-      const [hasHardware, isEnrolled] = await Promise.all([
-        LocalAuthentication.hasHardwareAsync(),
-        LocalAuthentication.isEnrolledAsync(),
-      ]);
-      const available = hasHardware && isEnrolled;
-      setBiometricsAvailable(available);
-      setUseBiometrics(available);
-    })();
+    let cancelled = false;
+    Promise.all([
+      LocalAuthentication.hasHardwareAsync(),
+      LocalAuthentication.isEnrolledAsync(),
+    ]).then(([hasHardware, isEnrolled]) => {
+      if (cancelled || saving.current) return;
+      setBiometricsAvailable(hasHardware && isEnrolled);
+      setUseBiometrics(hasHardware && isEnrolled);
+    }).catch(() => {
+      // Device authentication is optional. Passcode-only setup still works.
+    });
+    return () => { cancelled = true; };
   }, []);
 
-  if (phrase === null) return null;
+  if (draft === null) return null;
 
   const tooShort = passcode.length > 0 && passcode.length < MIN_PASSCODE_LENGTH;
   const mismatch = confirmation.length > 0 && confirmation !== passcode;
@@ -49,10 +53,16 @@ export default function SetPasscode() {
     passcode.length >= MIN_PASSCODE_LENGTH && confirmation === passcode && !busy;
 
   const handleSubmit = async () => {
+    if (!canSubmit || saving.current) return;
+    if (draft !== getReadyDraft()) {
+      router.replace('/(onboarding)/welcome');
+      return;
+    }
+    saving.current = true;
     setBusy(true);
     setError(null);
     try {
-      const saved = await createWallet(phrase, passcode, {
+      const saved = await createWallet(draft.phrase, passcode, {
         requireAuthentication: useBiometrics,
       });
       clearDraftPhrase();
@@ -71,6 +81,7 @@ export default function SetPasscode() {
       }
       router.replace('/(wallet)');
     } catch (caught) {
+      saving.current = false;
       setError(caught instanceof Error ? caught.message : 'Could not save the wallet.');
       setBusy(false);
     }
@@ -78,9 +89,13 @@ export default function SetPasscode() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Set a passcode" />
+      <ScreenHeader title="Set a passcode" showBack={!busy} />
 
-      <View style={styles.body}>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.headline}>Lock this wallet</Text>
         <Text style={styles.subhead}>
           The passcode encrypts your recovery phrase on this device. A long passphrase protects you
@@ -91,6 +106,7 @@ export default function SetPasscode() {
           label="Passcode"
           icon="lock-closed-outline"
           value={passcode}
+          editable={!busy}
           onChangeText={setPasscode}
           secureTextEntry
           autoCapitalize="none"
@@ -104,6 +120,7 @@ export default function SetPasscode() {
           label="Confirm passcode"
           icon="lock-closed-outline"
           value={confirmation}
+          editable={!busy}
           onChangeText={setConfirmation}
           secureTextEntry
           autoCapitalize="none"
@@ -121,6 +138,8 @@ export default function SetPasscode() {
               </Text>
             </View>
             <Switch
+              accessibilityLabel="Unlock with Face ID or fingerprint"
+              disabled={busy}
               value={useBiometrics}
               onValueChange={setUseBiometrics}
               trackColor={{ true: colors.gradient[0], false: colors.border }}
@@ -130,23 +149,22 @@ export default function SetPasscode() {
         ) : null}
 
         {error !== null ? <Text style={styles.error}>{error}</Text> : null}
-      </View>
-
-      <View style={styles.actions}>
-        <Button
-          label="Create wallet"
-          loading={busy}
-          disabled={!canSubmit}
-          onPress={handleSubmit}
-        />
-      </View>
+        <View style={styles.actions}>
+          <Button
+            label={draft.stage === 'restore' ? 'Restore wallet' : 'Create wallet'}
+            loading={busy}
+            disabled={!canSubmit}
+            onPress={handleSubmit}
+          />
+        </View>
+      </ScrollView>
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
   body: {
-    flex: 1,
+    flexGrow: 1,
     gap: spacing.xl,
   },
   headline: {
@@ -180,6 +198,7 @@ const styles = StyleSheet.create({
     color: colors.negative,
   },
   actions: {
+    marginTop: 'auto',
     paddingBottom: spacing.xl,
   },
 });

@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -10,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { isAddress } from 'ethers';
+import { getAddress } from 'ethers';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader, TextField } from '@/components';
@@ -32,6 +31,7 @@ import {
 import {
   formatAmount,
   formatCoin,
+  isTransferRecipient,
   parseAmount,
   quoteTransfer,
   sendNativeCoin,
@@ -39,6 +39,7 @@ import {
   type FeeQuote,
 } from '@/wallet/chain';
 import { quoteTokenTransfer, sendToken } from '@/wallet/erc20';
+import { openExternal } from '@/wallet/openExternal';
 import { takeScannedPayment } from '@/wallet/scanResult';
 import { useBalance } from '@/wallet/useBalance';
 import { useBitcoin } from '@/wallet/useBitcoin';
@@ -47,7 +48,32 @@ import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { hapticSuccess } from '@/motion/haptics';
 
-type Stage = 'compose' | 'review' | 'sent';
+// State alone cannot block a second press in the same render.
+function useTransferLock() {
+  const active = useRef(false);
+  const [busy, setBusy] = useState(false);
+  return {
+    busy,
+    begin() {
+      if (active.current) return false;
+      active.current = true;
+      setBusy(true);
+      return true;
+    },
+    finish() {
+      active.current = false;
+      setBusy(false);
+    },
+  };
+}
+
+function transferError(caught: unknown, fallback: string): string {
+  // RPC errors can include request bodies and signed transactions.
+  if (caught instanceof Error && !('code' in caught) && caught.message.length <= 240) {
+    return caught.message;
+  }
+  return fallback;
+}
 
 /**
  * figma 249:2327 ("send btc"), reworked into a real transfer flow: compose,
@@ -59,16 +85,21 @@ type Stage = 'compose' | 'review' | 'sent';
  */
 export default function SendScreen() {
   const { symbol } = useLocalSearchParams<{ symbol: string }>();
-  return symbol === 'BTC' ? <BitcoinSend /> : <EvmSend symbol={symbol} />;
+  const { network, addresses } = useWallet();
+  // Never reuse a draft, review or receipt for a different asset, account or chain.
+  return symbol === 'BTC'
+    ? <BitcoinSend key={addresses?.bitcoin} />
+    : <EvmSend key={`${network.id}:${symbol}:${addresses?.evm}`} symbol={symbol} />;
 }
 
 function EvmSend({ symbol }: { symbol: string }) {
-  const { network, addresses, withPhrase } = useWallet();
+  const { network, addresses, withPhrase, hideBalances } = useWallet();
 
   const asset = assetsForNetwork(network).find((candidate) => candidate.symbol === symbol);
   const token = asset?.token;
   const unit = asset?.unit ?? unitOf(network);
   const isNative = symbol === network.currencySymbol;
+  const selectedToken = isNative ? null : symbol;
 
   const balance = useBalance(network, addresses?.evm ?? null);
   const tokens = useTokenBalances(network, token !== undefined ? (addresses?.evm ?? null) : null);
@@ -76,10 +107,9 @@ function EvmSend({ symbol }: { symbol: string }) {
 
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
-  const [stage, setStage] = useState<Stage>('compose');
-  const [quote, setQuote] = useState<FeeQuote | null>(null);
+  const [review, setReview] = useState<{ fee: FeeQuote; amount: bigint; to: string } | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, finish } = useTransferLock();
   const [error, setError] = useState<string | null>(null);
 
   const chainId = network.chainId;
@@ -92,6 +122,13 @@ function EvmSend({ symbol }: { symbol: string }) {
       const scanned = takeScannedPayment();
       if (scanned === null) return;
 
+      setReview(null);
+      setAmount('');
+      setTo('');
+      if (scanned.chain !== 'evm') {
+        setError('Scan a recipient on the selected network.');
+        return;
+      }
       // A code can pin the chain it wants paying on. The same address exists
       // on every EVM chain, so paying it on a different one "succeeds" — into
       // an account the recipient may not control there. Refuse, and say why.
@@ -103,17 +140,14 @@ function EvmSend({ symbol }: { symbol: string }) {
         return;
       }
 
+      if (scanned.tokenSymbol !== undefined && scanned.tokenSymbol !== selectedToken) {
+        setError(`That code requests ${scanned.tokenSymbol ?? network.currencySymbol}. Select it before scanning.`);
+        return;
+      }
       setTo(scanned.address);
-      setStage('compose');
+      setAmount(scanned.amount ?? '');
       setError(null);
-      // A payment code may request an amount; honour it, but never silently —
-      // it lands in the field the user still has to confirm. The amount in a
-      // code is in the native coin, so it is not applied to a token send.
-      if (scanned.amount !== null && isNative) setAmount(scanned.amount);
-      // The setters are stable, so this runs once per focus either way; they
-      // are listed because the compiler infers them and refuses to optimise a
-      // callback whose declared dependencies do not match.
-    }, [chainId, networkName, isNative, setTo, setStage, setError, setAmount]),
+    }, [chainId, networkName, network.currencySymbol, selectedToken, setTo, setReview, setError, setAmount]),
   );
 
   if (!isNative && token === undefined) {
@@ -131,11 +165,12 @@ function EvmSend({ symbol }: { symbol: string }) {
   }
 
   const handleReview = async () => {
-    setBusy(true);
+    if (!begin()) return;
     setError(null);
     try {
       const value = parseAmount(amount, unit);
       if (addresses === null) throw new Error('Wallet is locked.');
+      const recipient = getAddress(to.trim());
 
       const fee =
         token !== undefined
@@ -143,52 +178,79 @@ function EvmSend({ symbol }: { symbol: string }) {
               networkId: network.id,
               token,
               from: addresses.evm,
-              to: to.trim(),
+              to: recipient,
               amount: value,
             })
           : await quoteTransfer({
               networkId: network.id,
               from: addresses.evm,
-              to: to.trim(),
+              to: recipient,
               amount: value,
             });
-      setQuote(fee);
-      setStage('review');
+      setReview({ fee, amount: value, to: recipient });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not price this transfer.');
+      setError(transferError(caught, 'Could not estimate the fee. Check your balance and connection.'));
     } finally {
-      setBusy(false);
+      finish();
     }
   };
 
   const handleSend = async () => {
-    setBusy(true);
+    if (!review || !begin()) return;
     setError(null);
     try {
-      const value = parseAmount(amount, unit);
-      const tx = await withPhrase((phrase) =>
-        token !== undefined
-          ? sendToken({ networkId: network.id, phrase, token, to: to.trim(), amount: value })
-          : sendNativeCoin({ networkId: network.id, phrase, to: to.trim(), amount: value }),
-      );
+      const tx = await withPhrase((phrase) => {
+        const request = {
+          networkId: network.id,
+          phrase,
+          to: review.to,
+          amount: review.amount,
+          reviewedMaxFee: review.fee.maxFee,
+        };
+        return token ? sendToken({ ...request, token }) : sendNativeCoin(request);
+      });
       setTxHash(tx.hash);
-      setStage('sent');
       hapticSuccess();
       balance.refresh();
       tokens.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The transaction was not sent.');
-      setStage('compose');
+      setError(transferError(caught, 'Could not confirm submission. Check activity before trying again.'));
+      setReview(null);
     } finally {
-      setBusy(false);
+      finish();
     }
   };
 
-  if (stage === 'sent' && txHash !== null) {
+  if (txHash !== null) {
     return <Sent explorerUrl={network.explorerTxUrl(txHash)} />;
   }
 
-  const recipientValid = isAddress(to.trim());
+  if (review) {
+    const native = (value: bigint) =>
+      `${formatCoin(value, network, network.currencyDecimals)} ${network.currencySymbol}`;
+    const extraFee = network.id === 'base' || network.id === 'optimism';
+    return (
+      <TransferReview
+        amount={`${formatAmount(review.amount, unit, unit.decimals)} ${symbol}`}
+        recipient={review.to}
+        network={network.name}
+        busy={busy}
+        onEdit={() => setReview(null)}
+        onSend={handleSend}
+      >
+        <ReviewRow label={extraFee ? 'Max execution fee' : 'Max network fee'} value={native(review.fee.maxFee)} />
+        {isNative && !extraFee ? (
+          <ReviewRow label="Max total" value={native(review.amount + review.fee.maxFee)} />
+        ) : null}
+        {extraFee ? (
+          <Text style={styles.reviewNote}>The network also charges a separate data fee on Ethereum.</Text>
+        ) : null}
+      </TransferReview>
+    );
+  }
+
+  const recipientValid = isTransferRecipient(to.trim());
+  const funds = token ? tokens : balance;
   const canReview = recipientValid && amount.trim() !== '' && !busy;
 
   return (
@@ -205,11 +267,16 @@ function EvmSend({ symbol }: { symbol: string }) {
           keyboardShouldPersistTaps="handled"
         >
           <Rise style={styles.hero}>
-            <CoinIcon symbol={symbol} size={72} />
-            {available !== null ? (
+            <CoinIcon symbol={symbol} size={56} />
+            <Text style={styles.network}>{network.name}</Text>
+            {hideBalances ? (
+              <Text style={styles.available}>Balance hidden</Text>
+            ) : available !== null ? (
               <Text style={styles.available}>
-                {formatAmount(available, unit)} {symbol} available
+                {formatAmount(available, unit, unit.decimals)} {symbol} available
               </Text>
+            ) : !funds.loading ? (
+              <RetryBalance onPress={funds.refresh} />
             ) : (
               <Skeleton width={150} height={16} />
             )}
@@ -217,11 +284,11 @@ function EvmSend({ symbol }: { symbol: string }) {
 
           <TextField
             label="Recipient address"
+            editable={!busy}
             icon="wallet-outline"
             value={to}
             onChangeText={(text) => {
               setTo(text);
-              setStage('compose');
               setError(null);
             }}
             placeholder="0x…"
@@ -231,54 +298,28 @@ function EvmSend({ symbol }: { symbol: string }) {
             error={
               to.trim() !== '' && !recipientValid ? 'That is not a valid address.' : undefined
             }
-            trailing={<ScanButton chain="evm" />}
+            trailing={busy ? null : <ScanButton chain="evm" />}
           />
 
           <TextField
             label={`Amount (${symbol})`}
+            editable={!busy}
             icon="cash-outline"
             value={amount}
             onChangeText={(text) => {
               setAmount(text);
-              setStage('compose');
               setError(null);
             }}
             placeholder="0.0"
             keyboardType="decimal-pad"
           />
 
-          {stage === 'review' && quote !== null ? (
-            <Rise>
-              <Card style={styles.review}>
-                <Text style={styles.reviewTitle}>Review</Text>
-                <ReviewRow label="Amount" value={`${amount} ${symbol}`} />
-                <ReviewRow label="Network" value={network.name} />
-                {/* Gas is always paid in the native coin, never in the token
-                    being sent — labelling it with the token's ticker would
-                    misstate what the transfer costs. */}
-                <ReviewRow
-                  label="Max network fee"
-                  value={`${formatCoin(quote.maxFee, network)} ${network.currencySymbol}`}
-                />
-                <ReviewRow label="Gas limit" value={quote.gasLimit.toString()} />
-                <Text style={styles.reviewNote}>
-                  Sending is final. There is no way to reverse a confirmed transaction, and an
-                  address typo sends the coins to a stranger.
-                </Text>
-              </Card>
-            </Rise>
-          ) : null}
-
           {error !== null ? <Text style={styles.error}>{error}</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View style={styles.actions}>
-        {stage === 'review' ? (
-          <Button label={`Send ${amount} ${symbol}`} loading={busy} onPress={handleSend} />
-        ) : (
-          <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
-        )}
+        <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
       </View>
     </ScreenBackground>
   );
@@ -298,7 +339,7 @@ type SpeedId = (typeof SPEEDS)[number]['id'];
  * the screen says so before anything is signed.
  */
 function BitcoinSend() {
-  const { addresses, withPhrase } = useWallet();
+  const { addresses, withPhrase, hideBalances } = useWallet();
   const from = addresses?.bitcoin ?? null;
   const account = useBitcoin(from);
 
@@ -308,10 +349,9 @@ function BitcoinSend() {
   const [rates, setRates] = useState<FeeRates | null>(null);
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [ratesNonce, setRatesNonce] = useState(0);
-  const [stage, setStage] = useState<Stage>('compose');
-  const [plan, setPlan] = useState<SpendPlan | null>(null);
+  const [plan, setPlan] = useState<(SpendPlan & { to: string }) | null>(null);
   const [txid, setTxid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, begin, finish } = useTransferLock();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -335,57 +375,63 @@ function BitcoinSend() {
     useCallback(() => {
       const scanned = takeScannedPayment();
       if (scanned === null) return;
+      setPlan(null);
+      if (scanned.chain !== 'bitcoin') {
+        setTo('');
+        setAmount('');
+        setError('Scan a Bitcoin mainnet recipient.');
+        return;
+      }
       setTo(scanned.address);
-      setStage('compose');
+      setAmount(scanned.amount ?? '');
       setError(null);
-      if (scanned.amount !== null) setAmount(scanned.amount);
-    }, [setTo, setStage, setError, setAmount]),
+    }, [setTo, setPlan, setError, setAmount]),
   );
 
   const edit = () => {
-    setStage('compose');
     setPlan(null);
     setError(null);
   };
 
   /** Reads the coins as they are now and plans the spend against them. */
-  const makePlan = async (): Promise<SpendPlan> => {
+  const makePlan = async (recipient: string, value: bigint, feeRate: number): Promise<SpendPlan> => {
     if (from === null) throw new Error('Wallet is locked.');
-    if (rates === null) throw new Error('Fee rates have not loaded yet.');
     return planSpend({
       utxos: await fetchUtxos(from),
-      to: to.trim(),
+      to: recipient,
       changeAddress: from,
-      amount: parseAmount(amount, BITCOIN_UNIT),
-      feeRate: rates[speed],
+      amount: value,
+      feeRate,
     });
   };
 
   const handleReview = async () => {
-    setBusy(true);
+    if (!begin()) return;
     setError(null);
     try {
-      setPlan(await makePlan());
-      setStage('review');
+      if (rates === null) throw new Error('Fee rates have not loaded yet.');
+      const recipient = to.trim();
+      const spend = await makePlan(recipient, parseAmount(amount, BITCOIN_UNIT), rates[speed]);
+      setPlan({ ...spend, to: recipient });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not plan this transfer.');
     } finally {
-      setBusy(false);
+      finish();
     }
   };
 
   const handleSend = async () => {
     if (plan === null || from === null) return;
-    setBusy(true);
+    if (!begin()) return;
     setError(null);
     try {
       // Plan again against the coins as they are this second. If anything the
       // reviewer was shown has moved — the fee, the change — it goes back to
       // review instead of signing numbers nobody has seen.
-      const fresh = await makePlan();
+      const fresh = await makePlan(plan.to, plan.amount, plan.feeRate);
       if (fresh.fee !== plan.fee || fresh.change !== plan.change) {
-        setPlan(fresh);
-        setError('Your coins changed since the review, so the fee did too. Check it again.');
+        setPlan({ ...fresh, to: plan.to });
+        setError('The available coins changed. Review the updated fee and change before sending.');
         return;
       }
 
@@ -394,20 +440,19 @@ function BitcoinSend() {
       await verifyCoins(fresh.inputs, () => outputScriptFor(from));
 
       const signed = await withPhrase(async (phrase) =>
-        signSpend({ phrase, plan: fresh, to: to.trim(), fromAddress: from }),
+        signSpend({ phrase, plan: fresh, to: plan.to, fromAddress: from }),
       );
-      setTxid(await broadcast(signed.hex));
-      setStage('sent');
+      setTxid(await broadcast(signed.hex, signed.txid));
       hapticSuccess();
       account.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The transaction was not sent.');
     } finally {
-      setBusy(false);
+      finish();
     }
   };
 
-  if (stage === 'sent' && txid !== null) {
+  if (txid !== null) {
     return <Sent explorerUrl={bitcoinExplorer.tx(txid)} />;
   }
 
@@ -415,6 +460,25 @@ function BitcoinSend() {
   const canReview = recipientValid && amount.trim() !== '' && rates !== null && !busy;
   const confirmed = account.balance?.confirmed ?? null;
   const btc = (sats: bigint) => `${formatAmount(sats, BITCOIN_UNIT)} BTC`;
+
+  if (plan) {
+    return (
+      <TransferReview
+        amount={btc(plan.amount)}
+        recipient={plan.to}
+        network="Bitcoin mainnet"
+        busy={busy}
+        onEdit={edit}
+        onSend={handleSend}
+      >
+        <ReviewRow label="Network fee" value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`} />
+        <ReviewRow label="Total" value={btc(plan.amount + plan.fee)} />
+        <ReviewRow label="Change back to you" value={hideBalances ? '••••' : btc(plan.change)} />
+        <ReviewRow label="Coins spent" value={String(plan.inputs.length)} />
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      </TransferReview>
+    );
+  }
 
   return (
     <ScreenBackground>
@@ -431,10 +495,12 @@ function BitcoinSend() {
         >
           <Rise style={styles.hero}>
             <CoinIcon symbol="BTC" size={72} />
-            {confirmed !== null ? (
+            {hideBalances ? (
+              <Text style={styles.available}>Balance hidden</Text>
+            ) : confirmed !== null ? (
               <Text style={styles.available}>{btc(confirmed)} confirmed</Text>
             ) : account.error !== null ? (
-              <Text style={styles.error}>{account.error}</Text>
+              <RetryBalance onPress={account.refresh} />
             ) : (
               <Skeleton width={150} height={16} />
             )}
@@ -450,6 +516,7 @@ function BitcoinSend() {
 
           <TextField
             label="Recipient address"
+            editable={!busy}
             icon="wallet-outline"
             value={to}
             onChangeText={(text) => {
@@ -465,11 +532,12 @@ function BitcoinSend() {
                 ? 'That is not a valid Bitcoin mainnet address.'
                 : undefined
             }
-            trailing={<ScanButton chain="bitcoin" />}
+            trailing={busy ? null : <ScanButton chain="bitcoin" />}
           />
 
           <TextField
             label="Amount (BTC)"
+            editable={!busy}
             icon="cash-outline"
             value={amount}
             onChangeText={(text) => {
@@ -496,6 +564,7 @@ function BitcoinSend() {
                 {SPEEDS.map((option) => (
                   <Pressable
                     key={option.id}
+                    disabled={busy}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: option.id === speed }}
                     onPress={() => {
@@ -517,40 +586,56 @@ function BitcoinSend() {
             )}
           </View>
 
-          {stage === 'review' && plan !== null ? (
-            <Rise>
-              <Card style={styles.review}>
-                <Text style={styles.reviewTitle}>Review</Text>
-                <ReviewRow label="Recipient gets" value={btc(plan.amount)} />
-                <ReviewRow
-                  label="Network fee"
-                  value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`}
-                />
-                <ReviewRow label="Leaves your wallet" value={btc(plan.amount + plan.fee)} />
-                <ReviewRow
-                  label="Change back to you"
-                  value={plan.change > 0n ? btc(plan.change) : 'None — too small to return'}
-                />
-                <ReviewRow label="Coins spent" value={String(plan.inputs.length)} />
-                <Text style={styles.reviewNote}>
-                  Sending is final. A confirmed bitcoin transaction cannot be reversed by anyone,
-                  and an address typo sends the coins to a stranger.
-                </Text>
-              </Card>
-            </Rise>
-          ) : null}
-
           {error !== null ? <Text style={styles.error}>{error}</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View style={styles.actions}>
-        {stage === 'review' && plan !== null ? (
-          <Button label={`Send ${amount} BTC`} loading={busy} onPress={handleSend} />
-        ) : (
-          <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
-        )}
+        <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
       </View>
+    </ScreenBackground>
+  );
+}
+
+function RetryBalance({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" hitSlop={10} onPress={onPress}>
+      <Text style={styles.reviewNote}>Balance unavailable · Tap to retry</Text>
+    </Pressable>
+  );
+}
+
+function TransferReview({
+  amount, recipient, network, children, busy, onEdit, onSend,
+}: {
+  amount: string;
+  recipient: string;
+  network: string;
+  children: React.ReactNode;
+  busy: boolean;
+  onEdit: () => void;
+  onSend: () => void;
+}) {
+  return (
+    <ScreenBackground glow>
+      <ScreenHeader title="Review transfer" showBack={!busy} onBack={onEdit} />
+      <ScrollView contentContainerStyle={styles.body}>
+        <View style={styles.hero}>
+          <Text style={styles.available}>Recipient gets</Text>
+          <Text style={styles.reviewTitle}>{amount}</Text>
+        </View>
+        <Card style={styles.review}>
+          <ReviewRow label="Network" value={network} />
+          <Text style={styles.reviewLabel}>Recipient address</Text>
+          <Text style={styles.recipient} selectable>{recipient}</Text>
+        </Card>
+        <Card style={styles.review}>{children}</Card>
+        <Text style={styles.reviewNote}>
+          Check the full address and network. A confirmed transfer cannot be reversed.
+        </Text>
+        <Button label="Confirm and send" loading={busy} onPress={onSend} />
+        <Button label="Edit transfer" variant="ghost" disabled={busy} onPress={onEdit} />
+      </ScrollView>
     </ScreenBackground>
   );
 }
@@ -586,7 +671,7 @@ function Sent({ explorerUrl }: { explorerUrl: string }) {
         <Button
           label="View on explorer"
           variant="ghost"
-          onPress={() => Linking.openURL(explorerUrl)}
+          onPress={() => openExternal(explorerUrl)}
         />
       </View>
       <View style={styles.actions}>
@@ -641,10 +726,9 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.lg,
   },
-  reviewTitle: {
-    ...typography.body,
-    color: colors.text,
-  },
+  network: { ...typography.body, color: colors.text },
+  recipient: { ...typography.body, color: colors.text },
+  reviewTitle: { ...typography.title, textAlign: 'center', color: colors.text },
   reviewRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

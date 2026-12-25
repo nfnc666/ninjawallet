@@ -1,7 +1,9 @@
 import {
   JsonRpcProvider,
   Network,
+  ZeroAddress,
   formatUnits,
+  getAddress,
   isAddress,
   parseUnits,
   type TransactionResponse,
@@ -15,9 +17,8 @@ const providers = new Map<NetworkId, JsonRpcProvider>();
 /**
  * Returns a cached provider for `networkId`.
  *
- * `staticNetwork` pins the chain id we expect, so a provider that silently
- * answers for a different chain is rejected instead of us signing a
- * transaction against the wrong network.
+ * The configured network is static. Verify the RPC's actual chain separately
+ * before a transfer, since getNetwork() would just return this configuration.
  */
 export function getProvider(networkId: NetworkId): JsonRpcProvider {
   const cached = providers.get(networkId);
@@ -29,6 +30,25 @@ export function getProvider(networkId: NetworkId): JsonRpcProvider {
   });
   providers.set(networkId, provider);
   return provider;
+}
+
+export async function verifyRpcChain(networkId: NetworkId): Promise<void> {
+  const actual: unknown = await getProvider(networkId).send('eth_chainId', []);
+  const expected = NETWORKS[networkId];
+  if (typeof actual !== 'string' || !/^0x[\da-f]+$/i.test(actual) ||
+      BigInt(actual) !== BigInt(expected.chainId)) {
+    throw new Error(`The node could not confirm the ${expected.name} network. Transfer stopped.`);
+  }
+}
+
+export function isTransferRecipient(address: string): boolean {
+  return isAddress(address) && getAddress(address) !== ZeroAddress;
+}
+
+export function checkReviewedFee(quote: Pick<FeeQuote, 'maxFee'>, reviewedMaxFee: bigint): void {
+  if (typeof reviewedMaxFee !== 'bigint' || quote.maxFee > reviewedMaxFee) {
+    throw new Error('The network fee increased. Review the new fee before sending.');
+  }
 }
 
 /** Native-coin balance, in wei. */
@@ -59,13 +79,15 @@ export async function quoteTransfer(params: {
   amount: bigint;
 }): Promise<FeeQuote> {
   const { networkId, from, to, amount } = params;
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
+  if (!isTransferRecipient(to)) throw new Error('That is not a valid address for a transfer.');
+  if (amount <= 0n) throw new Error('Amount must be greater than zero.');
 
   const provider = getProvider(networkId);
   const [gasLimit, feeData, balance] = await Promise.all([
     provider.estimateGas({ from, to, value: amount }),
     provider.getFeeData(),
     provider.getBalance(from),
+    verifyRpcChain(networkId),
   ]);
 
   const maxFeePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
@@ -94,12 +116,13 @@ export async function quoteTransfer(params: {
 export async function sendNativeCoin(params: {
   networkId: NetworkId;
   phrase: string;
+  reviewedMaxFee: bigint;
   accountIndex?: number;
   to: string;
   amount: bigint;
 }): Promise<TransactionResponse> {
   const { networkId, phrase, accountIndex = 0, to, amount } = params;
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
+  if (!isTransferRecipient(to)) throw new Error('That is not a valid address for a transfer.');
   if (amount <= 0n) throw new Error('Amount must be greater than zero.');
 
   const provider = getProvider(networkId);
@@ -111,6 +134,7 @@ export async function sendNativeCoin(params: {
     to,
     amount,
   });
+  checkReviewedFee(quote, params.reviewedMaxFee);
 
   return signer.sendTransaction({
     to,
@@ -153,6 +177,8 @@ export function formatAmount(value: bigint, unit: CoinUnit, precision = unit.pre
   const [whole, fraction = ''] = full.split('.');
   if (fraction === '' || precision === 0) return whole ?? '0';
   const trimmed = fraction.slice(0, precision).replace(/0+$/, '');
+  // Use the exact amount when truncating would make a real balance or fee look like zero.
+  if (trimmed === '' && value !== 0n && (whole === '0' || whole === '-0')) return full;
   return trimmed === '' ? (whole ?? '0') : `${whole}.${trimmed}`;
 }
 
@@ -168,14 +194,17 @@ export function formatCoin(value: bigint, config: NetworkConfig, decimals = 6): 
 export function parseAmount(input: string, unit: CoinUnit): bigint {
   const cleaned = input.trim().replace(',', '.');
   if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error('Enter a valid amount.');
+  let value: bigint;
   try {
-    return parseUnits(cleaned, unit.decimals);
+    value = parseUnits(cleaned, unit.decimals);
   } catch {
     // parseUnits rejects more fraction digits than the asset has — 0.0000001
     // USDC is not an amount that can exist, and rounding it for the user would
     // send a different number than they typed.
-    throw new Error(`${unit.symbol} has ${unit.decimals} decimals; that is more precision.`);
+    throw new Error(`Use at most ${unit.decimals} decimals for ${unit.symbol}.`);
   }
+  if (value === 0n) throw new Error('Amount must be greater than zero.');
+  return value;
 }
 
 /**

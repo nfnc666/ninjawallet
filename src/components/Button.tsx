@@ -61,7 +61,7 @@ export function Button({
       ) : (
         <>
           {leading}
-          <Text style={[styles.label, { color: labelColor }]} numberOfLines={1}>
+          <Text style={[styles.label, { color: labelColor }]}>
             {label}
           </Text>
         </>
@@ -72,6 +72,7 @@ export function Button({
   return (
     <PressableScale
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       style={[
@@ -91,7 +92,7 @@ export function Button({
     >
       {variant === 'primary' && !inert ? (
         <LinearGradient
-          colors={colors.gradient}
+          colors={['#8723A5', '#C14C2C']}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={StyleSheet.absoluteFill}
@@ -104,7 +105,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    height: layout.buttonHeight,
+    minHeight: layout.buttonHeight,
     borderRadius: radius.pill,
     overflow: 'hidden',
     justifyContent: 'center',
@@ -130,10 +131,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingHorizontal: 30,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   label: {
     ...typography.body,
+    flexShrink: 1,
+    fontWeight: '600',
     textAlign: 'center',
   },
   disabled: {

@@ -17,6 +17,7 @@ export function guardTarget(status: WalletStatus, segments: readonly string[]): 
   const [root] = segments;
   const atGate = root === undefined;
   const inOnboarding = root === '(onboarding)';
+  const atUnlock = inOnboarding && segments[1] === 'unlock';
 
   switch (status) {
     case 'unlocked':
@@ -26,9 +27,9 @@ export function guardTarget(status: WalletStatus, segments: readonly string[]): 
       return inOnboarding ? '/(wallet)' : null;
     case 'locked':
       // The gate and the unlock screen are where a locked wallet belongs.
-      return atGate || inOnboarding ? null : '/(onboarding)/unlock';
+      return atGate || atUnlock ? null : '/(onboarding)/unlock';
     case 'no-wallet':
-      return atGate || inOnboarding ? null : '/(onboarding)/welcome';
+      return atGate || (inOnboarding && !atUnlock) ? null : '/(onboarding)/welcome';
     case 'loading':
     case 'error':
       // Both are the gate's to explain; nothing else should be showing.

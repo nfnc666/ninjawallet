@@ -31,12 +31,12 @@ const COIN_IDS: Record<string, string> = {
 
 /** Market identifier for an asset, or null when it does not trade. */
 export function marketIdFor(symbol: string): string | null {
-  return COIN_IDS[symbol] ?? null;
+  return isPriceable(symbol) ? COIN_IDS[symbol] ?? null : null;
 }
 
 /** True when the asset trades and a fiat figure would mean something. */
 export function isPriceable(symbol: string): boolean {
-  return symbol in COIN_IDS;
+  return Object.prototype.hasOwnProperty.call(COIN_IDS, symbol);
 }
 
 /** True when this network's holdings have any fiat value at all. */
@@ -93,17 +93,10 @@ export async function fetchPrices(
   return prices;
 }
 
-/**
- * Multiplies a smallest-unit amount by a price without going through a float for the
- * token amount, so large balances do not lose precision before scaling.
- */
-export function fiatValue(amount: bigint, decimals: number, usdPrice: number): number {
-  if (!Number.isFinite(usdPrice) || usdPrice < 0) return 0;
-
-  // Keep six fractional digits of the token amount as an integer, then divide.
-  const precision = 1_000_000n;
-  const scaled = (amount * precision) / 10n ** BigInt(decimals);
-  return (Number(scaled) / Number(precision)) * usdPrice;
+/** Scale in decimal before converting to a display number. Keep even single satoshis. */
+export function fiatValue(amount: bigint, decimals: number, price: number): number {
+  if (!Number.isFinite(price) || price < 0) return 0;
+  return Number(`${amount}e-${decimals}`) * price;
 }
 
 export interface Holding {
@@ -194,6 +187,9 @@ export function portfolioChange(
  */
 export function formatFiat(value: number, currency: CurrencyCode = DEFAULT_CURRENCY): string {
   if (!Number.isFinite(value)) return '—';
+  if (value !== 0 && Math.abs(value) < 0.0001) {
+    return (value < 0 ? '−' : '') + '<' + formatFiat(0.0001, currency);
+  }
   const fractionDigits = value !== 0 && Math.abs(value) < 1 ? 4 : 2;
   const code = findCurrency(currency)?.label ?? 'USD';
   return value.toLocaleString('en-US', {

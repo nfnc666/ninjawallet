@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { generateMnemonic } from '@/wallet/mnemonic';
@@ -23,7 +23,7 @@ const POINTS = [
   {
     icon: 'warning-outline',
     title: 'Nobody can reset it',
-    body: 'Lose the phrase and the funds are gone. No one can recover it.',
+    body: 'Write your words down in order. If you lose this device, you’ll need them to restore your wallet.',
   },
 ] as const;
 
@@ -31,8 +31,17 @@ const POINTS = [
 export default function CreateWallet() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const generating = useRef(false);
+  useFocusEffect(useCallback(() => {
+    setBusy(false);
+    return () => {
+      generating.current = false;
+    };
+  }, []));
 
   const handleGenerate = async () => {
+    if (generating.current) return;
+    generating.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -40,9 +49,11 @@ export default function CreateWallet() {
       // phrase is worse than no wallet.
       assertSecureRandomAvailable();
       const phrase = await generateMnemonic(12);
-      setDraftPhrase(phrase);
+      if (!generating.current) return;
+      setDraftPhrase(phrase, 'backup');
       router.replace('/(onboarding)/backup');
     } catch (caught) {
+      generating.current = false;
       setError(caught instanceof Error ? caught.message : 'Could not create a wallet.');
       setBusy(false);
     }
@@ -52,7 +63,7 @@ export default function CreateWallet() {
     <ScreenBackground glow>
       <ScreenHeader title="Create wallet" />
 
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.headline}>Before you start</Text>
 
         <View style={styles.points}>
@@ -66,7 +77,7 @@ export default function CreateWallet() {
             </Card>
           ))}
         </View>
-      </View>
+      </ScrollView>
 
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -79,7 +90,7 @@ export default function CreateWallet() {
 
 const styles = StyleSheet.create({
   body: {
-    flex: 1,
+    paddingBottom: spacing.lg,
     gap: spacing.xxl,
   },
   headline: {

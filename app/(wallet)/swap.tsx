@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -19,22 +20,26 @@ import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/compon
 import {
   DEFAULT_SLIPPAGE_BPS,
   SLIPPAGE_OPTIONS,
-  executeSwap,
+  reviewSwap,
+  submitSwapStep,
+  SwapUnavailableError,
   fetchSwapQuote,
   formatTokenAmount,
   isSwapConfigured,
   needsApproval,
   parseTokenAmount,
-  approveExactAmount,
   slippagePercent,
-  type SwapQuote,
+  type SwapReview,
 } from '@/wallet/swap';
-import { networkSupportsSwap, tokensForNetwork, type Token } from '@/wallet/tokens';
+import { formatCoin } from '@/wallet/chain';
+import { useBalance } from '@/wallet/useBalance';
+import { useTokenBalances } from '@/wallet/useTokenBalances';
+import { isNativeToken, networkSupportsSwap, tokensForNetwork, type Token } from '@/wallet/tokens';
 import { Pop } from '@/motion';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
-type Stage = 'compose' | 'quoted' | 'approving' | 'swapping' | 'done';
+type Stage = 'compose' | 'pricing' | 'quoted' | 'approving' | 'swapping' | 'done';
 
 /**
  * figma 249:845 ("swap") — from/to cards with the circular flip button between
@@ -42,139 +47,187 @@ type Stage = 'compose' | 'quoted' | 'approving' | 'swapping' | 'done';
  * allowance step, and the minimum output the trade actually guarantees.
  */
 export default function Swap() {
-  const { network } = useWallet();
-  // Keyed by network: the tab stays mounted across a network switch, and the
-  // selected tokens and any quote belong to the chain they were chosen on.
-  return <SwapForm key={network.id} />;
+  const { network, addresses } = useWallet();
+  const { sell, request } = useLocalSearchParams<{ sell?: string; request?: string }>();
+  const unsupported = !networkSupportsSwap(network.id);
+  if (unsupported || !isSwapConfigured()) {
+    return (
+      <ScreenBackground glow>
+        <ScreenHeader title="Swap" showBack={false} />
+        <ScrollView contentContainerStyle={styles.done}>
+          <Ionicons name="swap-horizontal" size={52} color={colors.text} />
+          <Text style={styles.doneTitle}>Swaps unavailable</Text>
+          <Text style={styles.doneBody}>
+            {unsupported
+              ? `${network.name} has no swap routes. Test coins have no market value.`
+              : 'This version cannot request live swap quotes. You can still check prices in Markets.'}
+          </Text>
+          <Button
+            label={unsupported ? 'View networks' : 'View markets'}
+            variant="ghost"
+            onPress={() => router.push(unsupported ? '/network' : '/market')}
+          />
+        </ScrollView>
+      </ScreenBackground>
+    );
+  }
+
+  // A tab can stay mounted across wallet, network and asset changes.
+  return (
+    <SwapForm
+      key={`${network.id}:${addresses?.evm}:${sell}:${request}`}
+      initialSell={sell}
+    />
+  );
 }
 
-function SwapForm() {
-  const { network, addresses, withPhrase } = useWallet();
+function SwapForm({ initialSell }: { initialSell?: string }) {
+  const { network, addresses, withPhrase, hideBalances } = useWallet();
   const tokens = tokensForNetwork(network.id);
-
-  const [sellToken, setSellToken] = useState<Token | null>(tokens[0] ?? null);
-  const [buyToken, setBuyToken] = useState<Token | null>(tokens[1] ?? null);
+  const initial = tokens.find((token) => token.symbol === initialSell) ?? tokens[0]!;
+  const [sellToken, setSellToken] = useState<Token>(initial);
+  const [buyToken, setBuyToken] = useState<Token>(tokens.find((token) => token !== initial)!);
   const [amount, setAmount] = useState('');
   const [slippageBps, setSlippageBps] = useState<number>(DEFAULT_SLIPPAGE_BPS);
-  const [quote, setQuote] = useState<SwapQuote | null>(null);
+  const [review, setReview] = useState<SwapReview | null>(null);
   const [stage, setStage] = useState<Stage>('compose');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [picking, setPicking] = useState<'sell' | 'buy' | null>(null);
+  const inFlight = useRef(false);
+  const quote = review?.quote;
+  const busy = stage === 'pricing' || stage === 'approving' || stage === 'swapping';
 
-  const unsupported = !networkSupportsSwap(network.id);
-  const unconfigured = !isSwapConfigured();
-  const blocked = unsupported || unconfigured;
+  const address = hideBalances ? null : addresses?.evm ?? null;
+  const native = useBalance(network, isNativeToken(sellToken) ? address : null);
+  const erc20 = useTokenBalances(network, isNativeToken(sellToken) ? null : address);
+  const balance = isNativeToken(sellToken) ? native.value : erc20.balances[sellToken.symbol];
+  const available = hideBalances
+    ? '••••••'
+    : balance == null ? '—' : formatTokenAmount(balance, sellToken, sellToken.decimals);
+
+  const input = useMemo(() => {
+    if (!amount.trim()) return { value: null, error: null };
+    try {
+      return { value: parseTokenAmount(amount, sellToken), error: null };
+    } catch (cause) {
+      return { value: null, error: cause instanceof Error ? cause.message : 'Enter a valid amount.' };
+    }
+  }, [amount, sellToken]);
 
   const invalidate = () => {
-    setQuote(null);
+    setReview(null);
     setStage('compose');
     setError(null);
+    setTxHash(null);
   };
 
-  const handleQuote = async () => {
-    if (sellToken === null || buyToken === null || addresses === null) return;
-    setBusy(true);
-    setError(null);
+  useEffect(() => {
+    if (!quote || stage !== 'quoted') return;
+    const timer = setTimeout(() => {
+      if (inFlight.current) return;
+      setReview(null);
+      setStage('compose');
+      setError('Quote expired. Get a new quote to continue.');
+    }, Math.max(0, quote.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [quote, stage]);
+
+  const loadReview = async () => {
+    if (addresses === null || input.value === null) return;
+    setReview(null);
+    setStage('pricing');
     try {
       const next = await fetchSwapQuote({
         networkId: network.id,
         sellToken,
         buyToken,
-        sellAmount: parseTokenAmount(amount, sellToken),
+        sellAmount: input.value,
         taker: addresses.evm,
         slippageBps,
       });
-      setQuote(next);
+      setReview(await reviewSwap(next));
       setStage('quoted');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not price that swap.');
-    } finally {
-      setBusy(false);
+      setError(caught instanceof SwapUnavailableError
+        ? caught.message
+        : 'Could not verify the swap and network fee. Check the network and try again.');
+      setStage('compose');
     }
   };
 
-  const handleApprove = async () => {
-    if (quote === null || quote.allowanceTarget === null) return;
-    setBusy(true);
-    setStage('approving');
+  // Use a synchronous lock. Two taps can arrive before React renders a busy button.
+  const proceed = async () => {
+    if (inFlight.current || addresses === null || input.value === null) return;
+    inFlight.current = true;
     setError(null);
+    setTxHash(null);
     try {
+      if (!review || !quote) {
+        await loadReview();
+        return;
+      }
+      const approving = needsApproval(quote);
+      setStage(approving ? 'approving' : 'swapping');
       const tx = await withPhrase((phrase) =>
-        approveExactAmount({
-          networkId: network.id,
-          phrase,
-          token: quote.sellToken,
-          spender: quote.allowanceTarget as string,
-          amount: quote.sellAmount,
-        }),
-      );
-      await tx.wait();
-      // The allowance has moved, so the quote's view of it is stale. Drop it
-      // before re-quoting: if the re-quote fails, the old quote would still be
-      // on screen asking for an approval that has already been paid for.
-      setQuote(null);
-      setStage('compose');
-      await handleQuote();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Approval failed.');
-      setStage('compose');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSwap = async () => {
-    if (quote === null) return;
-    setBusy(true);
-    setStage('swapping');
-    setError(null);
-    try {
-      const tx = await withPhrase((phrase) =>
-        executeSwap({ networkId: network.id, phrase, quote }),
+        submitSwapStep({ networkId: network.id, phrase, review }),
       );
       setTxHash(tx.hash);
-      setStage('done');
+      if (!approving) {
+        setStage('done');
+        return;
+      }
+      // A confirmed allowance changes the terms. Never send the swap automatically.
+      const receipt = await tx.wait(1, 120_000);
+      if (receipt?.status !== 1) throw new Error();
+      setTxHash(null);
+      await loadReview();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The swap was not sent.');
-      setStage('quoted');
+      setReview(null);
+      setStage('compose');
+      setError(caught instanceof SwapUnavailableError
+        ? caught.message
+        : 'Transaction status unknown. Check your history before trying again.');
     } finally {
-      setBusy(false);
+      inFlight.current = false;
     }
   };
 
-  const minOut = useMemo(
-    () => (quote !== null ? formatTokenAmount(quote.minBuyAmount, quote.buyToken) : null),
-    [quote],
-  );
+  const openExplorer = () => {
+    if (!txHash) return;
+    Linking.openURL(network.explorerTxUrl(txHash)).catch(() => {
+      setError('Could not open the explorer. Check your transaction in History.');
+    });
+  };
+
+  const minOut = quote && formatTokenAmount(quote.minBuyAmount, quote.buyToken, quote.buyToken.decimals);
 
   if (stage === 'done' && txHash !== null) {
     return (
       <ScreenBackground>
         <ScreenHeader title="Swap sent" showBack={false} />
-        <View style={styles.done}>
+        <ScrollView contentContainerStyle={styles.done}>
           <Pop>
-            <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
+            <Ionicons name="time-outline" size={68} color={colors.positive} />
           </Pop>
-          <Text style={styles.doneTitle}>Swap broadcast</Text>
+          <Text style={styles.doneTitle}>Swap submitted</Text>
           <Text style={styles.doneBody}>
-            The route is locked to at least {minOut} {quote?.buyToken.symbol}. If the price moves
-            past that before it confirms, the trade reverts rather than filling worse.
+            Waiting for confirmation on {network.name}. A successful swap returns at least {minOut} {quote?.buyToken.symbol}.
           </Text>
-          <Button
-            label="View on explorer"
-            variant="ghost"
-            onPress={() => Linking.openURL(network.explorerTxUrl(txHash))}
-          />
-        </View>
+          <Text selectable style={styles.doneBody}>{txHash}</Text>
+          <Button label="View on explorer" variant="ghost" onPress={openExplorer} />
+          {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </ScrollView>
         <View style={styles.footer}>
           <Button
             label="Done"
             onPress={() => {
-              setTxHash(null);
               setAmount('');
               invalidate();
+              if (!hideBalances) {
+                if (isNativeToken(sellToken)) native.refresh();
+                else erc20.refresh();
+              }
             }}
           />
         </View>
@@ -184,148 +237,160 @@ function SwapForm() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Swap" showBack={false} />
-
+      <ScreenHeader title={quote ? 'Review swap' : 'Swap'} showBack={false} />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-          {blocked ? (
-            <Card style={styles.notice}>
-              <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
-              <Text style={styles.noticeText}>
-                {unsupported
-                  ? `Swapping is not available on ${network.name}. Pick a real network ` +
-                    'under Settings › Network to swap.'
-                  : 'Swapping is not available in this version yet. Your other features ' +
-                    'work as usual.'}
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.body}
+        >
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => router.push('/network')}
+            style={styles.network}
+          >
+            <Ionicons name="globe-outline" size={18} color={colors.textMuted} />
+            <Text style={styles.selectorLabel}>{network.name}</Text>
+            <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
+          </Pressable>
+
+          {quote && review ? (
+            <>
+              <Card style={styles.quote}>
+                <QuoteRow
+                  label="You pay"
+                  value={`${formatTokenAmount(quote.sellAmount, sellToken, sellToken.decimals)} ${sellToken.symbol}`}
+                />
+                <QuoteRow
+                  label="Expected"
+                  value={`${formatTokenAmount(quote.buyAmount, buyToken, buyToken.decimals)} ${buyToken.symbol}`}
+                />
+                <QuoteRow label="Minimum received" value={`${minOut} ${buyToken.symbol}`} />
+                <QuoteRow
+                  label="Rate"
+                  value={`1 ${sellToken.symbol} ≈ ${quote.rate.toLocaleString('en-US', {
+                    maximumSignificantDigits: 7,
+                  })} ${buyToken.symbol}`}
+                />
+                <QuoteRow label="Worst case" value={`−${slippagePercent(quote).toFixed(2)}% vs quote`} />
+                {quote.operatorFeeBps > 0 ? (
+                  <QuoteRow
+                    label="Ninja Wallet fee"
+                    value={`${quote.operatorFeeBps / 100}% of the output, included`}
+                  />
+                ) : null}
+                <QuoteRow
+                  label={needsApproval(quote) ? 'Approval gas cap' : 'Swap gas cap'}
+                  value={`${formatCoin(review.fee.maxFee, network, network.currencyDecimals)} ${network.currencySymbol}`}
+                />
+              </Card>
+              <Text style={styles.quoteNote}>
+                {needsApproval(quote)
+                  ? `Approve 0x AllowanceHolder to spend exactly ${formatTokenAmount(quote.sellAmount, sellToken, sellToken.decimals)} ${sellToken.symbol}. The swap needs a separate confirmation and fee.`
+                  : 'Confirming sends this swap. Network fees may apply even if the swap fails.'}
               </Text>
-            </Card>
-          ) : null}
+              {!busy && <Button variant="ghost" label="Edit swap" onPress={invalidate} />}
+            </>
+          ) : (
+            <>
+              <TokenCard
+                direction="From"
+                token={sellToken}
+                disabled={busy}
+                amount={amount}
+                available={available}
+                onAmountChange={(text) => {
+                  if (inFlight.current) return;
+                  setAmount(text);
+                  invalidate();
+                }}
+                onPick={() => setPicking('sell')}
+              />
 
-          <TokenCard
-            direction="From"
-            token={sellToken}
-            editable={!blocked}
-            amount={amount}
-            onAmountChange={(text) => {
-              setAmount(text);
-              invalidate();
-            }}
-            onPick={() => setPicking('sell')}
-          />
-
-          <View style={styles.flipRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Swap direction"
-              disabled={blocked}
-              onPress={() => {
-                setSellToken(buyToken);
-                setBuyToken(sellToken);
-                invalidate();
-              }}
-            >
-              <LinearGradient
-                colors={colors.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.flip}
-              >
-                <Ionicons name="swap-vertical" size={20} color={colors.text} />
-              </LinearGradient>
-            </Pressable>
-          </View>
-
-          <TokenCard
-            direction="To"
-            token={buyToken}
-            editable={false}
-            amount={
-              quote !== null ? formatTokenAmount(quote.buyAmount, quote.buyToken) : ''
-            }
-            onPick={() => setPicking('buy')}
-          />
-
-          <View style={styles.slippage}>
-            <Text style={styles.slippageLabel}>Max slippage</Text>
-            <View style={styles.slippageOptions}>
-              {SLIPPAGE_OPTIONS.map((bps) => (
+              <View style={styles.flipRow}>
                 <Pressable
-                  key={bps}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: bps === slippageBps }}
-                  disabled={blocked}
+                  accessibilityRole="button"
+                  accessibilityLabel="Swap direction"
+                  disabled={busy}
                   onPress={() => {
-                    setSlippageBps(bps);
+                    setSellToken(buyToken);
+                    setBuyToken(sellToken);
+                    setAmount('');
                     invalidate();
                   }}
-                  style={[styles.chip, bps === slippageBps && styles.chipActive]}
                 >
-                  <Text style={styles.chipText}>{bps / 100}%</Text>
+                  <LinearGradient
+                    colors={colors.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.flip}
+                  >
+                    <Ionicons name="swap-vertical" size={20} color={colors.text} />
+                  </LinearGradient>
                 </Pressable>
-              ))}
-            </View>
-          </View>
+              </View>
 
-          {quote !== null ? (
-            <Card style={styles.quote}>
-              <QuoteRow
-                label="Rate"
-                value={`1 ${quote.sellToken.symbol} ≈ ${quote.rate.toLocaleString('en-US', {
-                  maximumFractionDigits: 6,
-                })} ${quote.buyToken.symbol}`}
+              <TokenCard
+                direction="To"
+                token={buyToken}
+                disabled={busy}
+                amount="—"
+                onPick={() => setPicking('buy')}
               />
-              <QuoteRow
-                label="Minimum received"
-                value={`${minOut} ${quote.buyToken.symbol}`}
-              />
-              <QuoteRow
-                label="Worst case"
-                value={`−${slippagePercent(quote).toFixed(2)}% vs quote`}
-              />
-              {quote.operatorFeeBps > 0 ? (
-                <QuoteRow
-                  label="Ninja Wallet fee"
-                  value={`${quote.operatorFeeBps / 100}% of what you receive, already included`}
-                />
-              ) : null}
-              <Text style={styles.quoteNote}>
-                Only the minimum is guaranteed. Anything better is the route doing well, not a
-                promise.
-              </Text>
-            </Card>
-          ) : null}
 
-          {error !== null ? <Text style={styles.error}>{error}</Text> : null}
+              <View style={styles.slippage}>
+                <Text style={styles.slippageLabel}>Max slippage</Text>
+                <View style={styles.slippageOptions}>
+                  {SLIPPAGE_OPTIONS.map((bps) => (
+                    <Pressable
+                      key={bps}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: bps === slippageBps }}
+                      disabled={busy}
+                      onPress={() => {
+                        setSlippageBps(bps);
+                        invalidate();
+                      }}
+                      style={[styles.chip, bps === slippageBps && styles.chipActive]}
+                    >
+                      <Text style={styles.chipText}>{bps / 100}%</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.tokenName}>
+                  Get a quote to review the minimum output and network fee before signing.
+                </Text>
+              </View>
+            </>
+          )}
+          {txHash && <Button label="View approval" variant="ghost" onPress={openExplorer} />}
         </ScrollView>
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
+        {(error || input.error) && (
+          <Text accessibilityRole="alert" style={styles.error}>{error || input.error}</Text>
+        )}
         {busy ? (
           <View style={styles.busy}>
             <ActivityIndicator color={colors.text} />
             <Text style={styles.busyText}>
               {stage === 'approving'
-                ? 'Waiting for the approval to confirm…'
+                ? 'Waiting for approval…'
                 : stage === 'swapping'
                   ? 'Sending the swap…'
-                  : 'Pricing…'}
+                  : 'Checking quote and fees…'}
             </Text>
           </View>
-        ) : quote !== null && needsApproval(quote) ? (
-          <Button
-            label={`Approve ${quote.sellToken.symbol}`}
-            onPress={handleApprove}
-          />
-        ) : quote !== null ? (
-          <Button label="Swap" onPress={handleSwap} />
         ) : (
           <Button
-            label="Get quote"
-            disabled={blocked || amount.trim() === '' || sellToken === null || buyToken === null}
-            onPress={handleQuote}
+            label={!quote ? 'Get quote' : needsApproval(quote) ? `Approve ${sellToken.symbol}` : 'Confirm swap'}
+            disabled={input.value === null || addresses === null}
+            onPress={proceed}
           />
         )}
       </View>
@@ -337,11 +402,16 @@ function SwapForm() {
         onSelect={(token) => {
           // Picking the token already on the other side flips the pair rather
           // than leaving a swap from a token into itself.
+          if (inFlight.current) return;
           if (picking === 'sell') {
-            if (token.symbol === buyToken?.symbol) setBuyToken(sellToken);
+            if (token.symbol !== sellToken.symbol) setAmount('');
+            if (token.symbol === buyToken.symbol) setBuyToken(sellToken);
             setSellToken(token);
           } else {
-            if (token.symbol === sellToken?.symbol) setSellToken(buyToken);
+            if (token.symbol === sellToken.symbol) {
+              setAmount('');
+              setSellToken(buyToken);
+            }
             setBuyToken(token);
           }
           setPicking(null);
@@ -356,14 +426,16 @@ function TokenCard({
   direction,
   token,
   amount,
-  editable,
+  disabled,
+  available,
   onAmountChange,
   onPick,
 }: {
   direction: string;
-  token: Token | null;
+  token: Token;
   amount: string;
-  editable: boolean;
+  disabled: boolean;
+  available?: string;
   onAmountChange?: (text: string) => void;
   onPick: () => void;
 }) {
@@ -371,10 +443,11 @@ function TokenCard({
     <Card style={styles.swapCard}>
       <Text style={styles.direction}>{direction}</Text>
       <View style={styles.swapRow}>
-        {editable ? (
+        {onAmountChange ? (
           // A bare number, like the To side, rather than a boxed field inside
           // the card. It takes what the selector leaves and never more.
           <TextInput
+            editable={!disabled}
             value={amount}
             onChangeText={onAmountChange}
             placeholder="0.0"
@@ -388,12 +461,21 @@ function TokenCard({
           <Text style={styles.amount}>{amount === '' ? '0.0' : amount}</Text>
         )}
 
-        <Pressable accessibilityRole="button" onPress={onPick} style={styles.selector}>
-          <CoinIcon symbol={token?.symbol ?? '?'} size={28} />
-          <Text style={styles.selectorLabel}>{token?.symbol ?? 'Select'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${direction} token: ${token.symbol}`}
+          disabled={disabled}
+          onPress={onPick}
+          style={styles.selector}
+        >
+          <CoinIcon symbol={token.symbol} size={28} />
+          <Text style={styles.selectorLabel}>{token.symbol}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.text} />
         </Pressable>
       </View>
+      {available !== undefined && (
+        <Text style={styles.tokenName}>Available {available} {token.symbol}</Text>
+      )}
     </Card>
   );
 }
@@ -471,6 +553,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfacePressed,
   },
   selectorLabel: { ...typography.bodySmall, color: colors.text },
+  network: {
+    flexDirection: 'row', alignSelf: 'center', alignItems: 'center',
+    paddingVertical: spacing.md, gap: spacing.sm,
+  },
   flipRow: { alignItems: 'center', marginVertical: -spacing.xs },
   flip: {
     width: 44,
@@ -481,7 +567,7 @@ const styles = StyleSheet.create({
   },
   slippage: { gap: spacing.sm, marginTop: spacing.sm },
   slippageLabel: { ...typography.bodySmall, color: colors.textMuted },
-  slippageOptions: { flexDirection: 'row', gap: spacing.sm },
+  slippageOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
@@ -494,16 +580,15 @@ const styles = StyleSheet.create({
   chipText: { ...typography.bodySmall, color: colors.text },
   quote: { gap: spacing.md, padding: spacing.lg },
   quoteRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.lg },
-  quoteLabel: { ...typography.bodySmall, color: colors.textMuted },
+  quoteLabel: { ...typography.bodySmall, maxWidth: '43%', color: colors.textMuted },
   quoteValue: { ...typography.bodySmall, color: colors.text, flexShrink: 1, textAlign: 'right' },
   quoteNote: { ...typography.caption, color: colors.warning },
-  notice: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
   noticeText: { ...typography.bodySmall, flex: 1, color: colors.textMuted },
-  error: { ...typography.bodySmall, color: colors.negative },
-  footer: { paddingVertical: spacing.xl },
+  error: { ...typography.bodySmall, color: colors.warning },
+  footer: { paddingVertical: spacing.lg, gap: spacing.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   busyText: { ...typography.bodySmall, color: colors.textMuted },
-  done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  done: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   doneTitle: { ...typography.headline, color: colors.text, textAlign: 'center' },
   doneBody: { ...typography.bodySmall, color: colors.textMuted, textAlign: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/components';
 import { Rise } from '@/motion';
@@ -12,38 +13,35 @@ import {
   parseRampAmount,
   rampAvailability,
   rampEstimate,
+  rampProvider,
   type RampSide,
 } from '@/wallet/onramp';
-import { shortenAddress } from '@/wallet/chain';
 import { formatFiat, nativePriceSymbol } from '@/wallet/prices';
 import { usePrices } from '@/wallet/usePrices';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
-/**
- * figma 249:2370 ("buy coins") and 249:2438 ("sell coins").
- *
- * Both sides hand off to a regulated ramp provider rather than pretending this
- * wallet can take a card payment: doing that for real means KYC, holding fiat,
- * and a money transmitter licence. The destination address is filled in for
- * you, because a mistyped address at this step cannot be undone.
- */
 export default function BuyOrSell() {
   const { side } = useLocalSearchParams<{ side?: string }>();
   const [mode, setMode] = useState<RampSide>(side === 'sell' ? 'sell' : 'buy');
   const [input, setInput] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const { network, addresses, currency } = useWallet();
 
   const availability = rampAvailability(network);
+  const provider = rampProvider();
   const verb = mode === 'buy' ? 'Buy' : 'Sell';
   const coin = network.currencySymbol;
   const fiat = findCurrency(currency) ?? { label: 'USD', symbol: '$' };
 
   const priceSymbol = nativePriceSymbol(network);
-  const { prices } = usePrices(priceSymbol !== null ? [priceSymbol] : [], currency);
+  const { prices, loading, refresh } = usePrices(priceSymbol !== null ? [priceSymbol] : [], currency);
   const price = priceSymbol !== null ? prices[priceSymbol] : undefined;
 
   const amount = parseRampAmount(input);
+  const invalid = input.trim() !== '' && amount === null;
   const estimate = amount !== null && price !== undefined ? rampEstimate(mode, amount, price) : null;
   // Buying, you type what you pay; selling, what you hand over.
   const payLabel = mode === 'buy' ? fiat.label : coin;
@@ -52,27 +50,46 @@ export default function BuyOrSell() {
     estimate === null
       ? '—'
       : mode === 'buy'
-        ? `~${estimate.toFixed(7).replace(/0+$/, '').replace(/\.$/, '')}`
+        ? estimate < 0.0000001 ? '<0.0000001' : `~${estimate.toFixed(7).replace(/0+$/, '').replace(/\.$/, '')}`
         : `~${formatFiat(estimate, currency)}`;
 
-  const open = () => {
+  const copyAddress = async () => {
     if (addresses === null) return;
-    Linking.openURL(
-      buildRampUrl({
+    setError(null);
+    try {
+      if (!await Clipboard.setStringAsync(addresses.evm)) throw new Error();
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setError('Could not copy. Select the address to copy it manually.');
+    }
+  };
+
+  const open = async () => {
+    if (addresses === null || !availability.available || invalid || opening) return;
+    setError(null);
+    setOpening(true);
+    try {
+      const url = buildRampUrl({
         side: mode,
         network,
         address: addresses.evm,
-        // The currency chosen in Settings, not a fixed one.
         fiatCurrency: currency.toUpperCase(),
-        amount,
-      }),
-    );
+        amount: amount === null ? null : input,
+      });
+      await Linking.openURL(url);
+    } catch {
+      setError('Could not open the provider. Check your browser and try again.');
+    } finally {
+      setOpening(false);
+    }
   };
 
   return (
     <ScreenBackground glow>
       <ScreenHeader title={`${verb} ${coin}`} />
 
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.body}
@@ -86,8 +103,12 @@ export default function BuyOrSell() {
               <Pressable
                 key={option}
                 accessibilityRole="radio"
+                disabled={opening}
                 accessibilityState={{ selected }}
                 onPress={() => {
+                  if (selected) return;
+                  setCopied(false);
+                  setError(null);
                   setMode(option);
                   // An amount in dollars is not an amount in coins.
                   setInput('');
@@ -115,8 +136,12 @@ export default function BuyOrSell() {
           </Card>
         ) : (
           <>
+            <View style={styles.network}>
+              <Ionicons name="globe-outline" color={colors.textMuted} size={18} />
+              <Text style={styles.badgeText}>{coin} on {network.name}</Text>
+            </View>
             <Rise>
-              <Text style={styles.fieldLabel}>{mode === 'buy' ? 'I have' : 'I sell'}</Text>
+              <Text style={styles.fieldLabel}>{mode === 'buy' ? 'Spend' : 'Sell'} · optional estimate</Text>
               <Card style={styles.amountCard}>
                 <View style={styles.badge}>
                   {mode === 'buy' ? (
@@ -130,7 +155,10 @@ export default function BuyOrSell() {
                 </View>
                 <TextInput
                   value={input}
-                  onChangeText={setInput}
+                  onChangeText={(value) => {
+                    setInput(value);
+                    setError(null);
+                  }}
                   placeholder="0"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="decimal-pad"
@@ -138,20 +166,32 @@ export default function BuyOrSell() {
                   style={styles.amountInput}
                 />
               </Card>
+              {invalid ? (
+                <Text accessibilityRole="alert" style={styles.error}>
+                  Use a positive amount with up to 16 characters, or clear the field.
+                </Text>
+              ) : null}
 
               <View style={styles.rateRow}>
                 <View style={styles.rateLine} />
-                <View style={styles.ratePill}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh price"
+                  hitSlop={8}
+                  disabled={loading}
+                  onPress={refresh}
+                  style={styles.ratePill}
+                >
                   <Text style={styles.rateText}>
-                    {price !== undefined
+                    {loading ? 'Updating price…' : price !== undefined
                       ? `1 ${coin} = ${formatFiat(price, currency)}`
-                      : 'Price unavailable'}
+                      : 'Price unavailable · Retry'}
                   </Text>
-                </View>
+                </Pressable>
               </View>
 
               <Text style={styles.fieldLabel}>
-                {mode === 'buy' ? `I want ${coin}` : 'I get about'}
+                Estimated amount received
               </Text>
               <Card style={styles.amountCard}>
                 <View style={styles.badge}>
@@ -169,30 +209,37 @@ export default function BuyOrSell() {
                 </Text>
               </Card>
               <Text style={styles.estimateNote}>
-                At the spot price, before the provider’s fees and spread. They quote the final
-                amount before you pay.
+                At the spot price, before the provider’s fees and spread.
               </Text>
             </Rise>
 
             <Card style={styles.notice}>
               <Ionicons name="business-outline" size={20} color={colors.textMuted} />
               <Text style={styles.noticeText}>
-                {mode === 'buy'
-                  ? 'The purchase happens at a licensed provider, not in this app. They handle ' +
-                    'payment and identity checks, then send the coins straight to your address.'
-                  : 'The sale happens at a licensed provider. You send them coins from this ' +
-                    'wallet and they pay out to your bank — this app never holds your funds.'}
+                {provider?.prefill
+                  ? `Opening ${provider.host} shares your public wallet address and order details. `
+                  : `On Transak, select ${coin} on ${network.name} and enter your amount. `}
+                Check availability, fees and the final quote before you continue.
               </Text>
             </Card>
 
             {addresses !== null ? (
               <Card style={styles.addressCard}>
                 <Text style={styles.addressLabel}>
-                  {mode === 'buy' ? 'Coins will arrive at' : 'Selling from'}
+                  {mode === 'buy' ? 'Your receiving address' : 'Your sending address'}
                 </Text>
-                <Text style={styles.address}>{shortenAddress(addresses.evm, 12, 10)}</Text>
+                <Text selectable style={styles.address}>{addresses.evm}</Text>
+                {mode === 'buy' ? (
+                  <Button
+                    label={copied ? 'Address copied' : 'Copy address'}
+                    variant="ghost"
+                    onPress={copyAddress}
+                  />
+                ) : null}
                 <Text style={styles.addressNote}>
-                  Filled in for you — check it matches before you pay.
+                  {mode === 'buy'
+                    ? 'Check the full receiving address at the provider before you pay.'
+                    : 'Use the deposit address in your provider’s order. Check the network and amount before sending.'}
                 </Text>
               </Card>
             ) : null}
@@ -200,26 +247,35 @@ export default function BuyOrSell() {
             <Card style={styles.notice}>
               <Ionicons name="shield-checkmark-outline" size={20} color={colors.positive} />
               <Text style={styles.noticeText}>
-                Your recovery phrase never leaves this device and is never shared with the
-                provider. No legitimate provider will ever ask for it.
+                Never share your recovery phrase with a provider.
               </Text>
             </Card>
           </>
         )}
       </ScrollView>
-
+      </KeyboardAvoidingView>
       <View style={styles.footer}>
-        <Button
-          label={verb}
-          disabled={!availability.available || addresses === null}
-          onPress={open}
-        />
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {availability.available ? (
+          <Button
+            label={provider?.prefill ? 'Open provider' : `${verb} on Transak`}
+            leading={<Ionicons name="open-outline" size={18} color={colors.text} />}
+            loading={opening}
+            disabled={addresses === null || invalid}
+            onPress={open}
+          />
+        ) : (
+          <Button label="View networks" variant="ghost" onPress={() => router.push('/network')} />
+        )}
       </View>
     </ScreenBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  network: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  error: { ...typography.bodySmall, color: colors.warning, marginTop: spacing.sm },
   body: { gap: spacing.lg, paddingBottom: spacing.xxl },
   segment: {
     flexDirection: 'row',
@@ -239,7 +295,6 @@ const styles = StyleSheet.create({
   fieldLabel: {
     ...typography.bodySmall,
     color: colors.textMuted,
-    marginTop: spacing.lg,
     marginBottom: spacing.sm,
   },
   amountCard: {
@@ -270,7 +325,7 @@ const styles = StyleSheet.create({
   },
   estimate: { ...typography.headline, flex: 1, textAlign: 'right', color: colors.text },
   estimateNote: { ...typography.caption, color: colors.textMuted, marginTop: spacing.sm },
-  rateRow: { marginTop: spacing.lg, alignItems: 'center', justifyContent: 'center' },
+  rateRow: { marginVertical: spacing.lg, alignItems: 'center', justifyContent: 'center' },
   rateLine: {
     position: 'absolute',
     left: 0,
@@ -287,9 +342,9 @@ const styles = StyleSheet.create({
   rateText: { ...typography.caption, color: colors.textInverse, fontWeight: '700' },
   notice: { flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
   noticeText: { ...typography.bodySmall, flex: 1, color: colors.textMuted },
-  addressCard: { gap: spacing.xs, padding: spacing.lg },
+  addressCard: { gap: spacing.sm, padding: spacing.lg },
   addressLabel: { ...typography.caption, color: colors.textMuted },
-  address: { ...typography.body, color: colors.text },
+  address: { ...typography.body, fontVariant: ['tabular-nums'], color: colors.text },
   addressNote: { ...typography.caption, color: colors.warning },
-  footer: { paddingVertical: spacing.xl },
+  footer: { paddingVertical: spacing.lg, gap: spacing.sm },
 });

@@ -25,7 +25,7 @@ export function TextField({ label, icon, error, trailing, style, ...rest }: Text
           style={[styles.input, style]}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.gradient[0]}
-          accessibilityLabel={label}
+          accessibilityLabel={label ?? rest.placeholder}
           accessibilityState={{ disabled: rest.editable === false }}
           {...rest}
         />
@@ -62,6 +62,7 @@ const styles = StyleSheet.create({
   input: {
     ...typography.body,
     flex: 1,
+    minWidth: 0,
     color: colors.text,
     paddingVertical: spacing.md,
   },

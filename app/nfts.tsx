@@ -2,7 +2,6 @@ import React from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { Button, Card, NinjaLogo, ScreenBackground, ScreenHeader } from '@/components';
 import { Pop } from '@/motion';
+import { openExternal } from '@/wallet/openExternal';
 import { useNfts } from '@/wallet/useNfts';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -72,7 +72,7 @@ export default function NftGallery() {
                 accessibilityRole="button"
                 accessibilityLabel={`${item.name}, ${item.collection}`}
                 onPress={() =>
-                  Linking.openURL(network.explorerAddressUrl(item.id.split(':')[0] as string))
+                  openExternal(network.explorerAddressUrl(item.id.split(':')[0] as string))
                 }
                 style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
               >

@@ -201,6 +201,10 @@ afterEach(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockWallet.hideBalances = false;
+  mockPrices.error = null;
+  mockPrices.loading = false;
+  mockBalance.loading = false;
   mockParams.symbol = 'SepoliaETH';
   mockBalance.value = parseEther('1.5');
   mockBalance.error = null;
@@ -222,7 +226,7 @@ beforeEach(() => {
 
 describe('portfolio', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Portfolio = () => require('../(wallet)/index').default();
+  const Portfolio = () => require('../app/(wallet)/index').default();
 
   it('shows the live balance and the network it belongs to', () => {
     const tree = render(Portfolio as React.ComponentType);
@@ -299,7 +303,7 @@ describe('portfolio', () => {
 
 describe('receive', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Receive = () => require('../receive/[symbol]').default();
+  const Receive = () => require('../app/receive/[symbol]').default();
 
   it('shows the EVM address for the native coin', () => {
     const text = textOf(render(Receive as React.ComponentType).root);
@@ -321,7 +325,7 @@ describe('receive', () => {
 
 describe('receive picker', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Receive = () => require('../receive/[symbol]').default();
+  const Receive = () => require('../app/receive/[symbol]').default();
 
   it('switches to the bitcoin address when bitcoin is picked', () => {
     const tree = render(Receive as React.ComponentType);
@@ -345,7 +349,7 @@ describe('receive picker', () => {
 
 describe('send', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Send = () => require('../send/[symbol]').default();
+  const Send = () => require('../app/send/[symbol]').default();
 
   it('offers a scan button, so an address never has to be typed', () => {
     const tree = render(Send as React.ComponentType);
@@ -401,7 +405,7 @@ function holdingOf(root: ReactTestInstance): string | null {
 
 describe('coin detail', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Coin = () => require('../coin/[symbol]').default();
+  const Coin = () => require('../app/coin/[symbol]').default();
 
   it('shows the balance for the native coin', () => {
     expect(holdingOf(render(Coin as React.ComponentType).root)).toBe('1.5 SepoliaETH');
@@ -500,14 +504,14 @@ describe('coin detail', () => {
 
 describe('tokens on mainnet', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const Portfolio = () => require('../(wallet)/index').default();
-  const Coin = () => require('../coin/[symbol]').default();
-  const Send = () => require('../send/[symbol]').default();
+  const Portfolio = () => require('../app/(wallet)/index').default();
+  const Coin = () => require('../app/coin/[symbol]').default();
+  const Send = () => require('../app/send/[symbol]').default();
   /* eslint-enable @typescript-eslint/no-require-imports */
 
   beforeEach(() => {
     mockWallet.network = NETWORKS.ethereum;
-    mockTokens.balances = { USDC: parseUnits('250', 6) };
+    mockTokens.balances = { USDC: parseUnits('250', 6), USDT: 0n, DAI: 0n, WETH: 0n };
     mockPrices.prices = { ETH: 2_000, USDC: 1, BTC: 40_000 };
   });
 
@@ -521,7 +525,7 @@ describe('tokens on mainnet', () => {
     await act(async () => {});
     mockMarkets.coins = [];
     // 1.5 ETH at 2,000 after +10%: worth 3,000 now, 2,727.27 a day ago.
-    expect(textOf(tree.root)).toMatch(/\$272\.73 \(\s*9\.16%\) today/);
+    expect(textOf(tree.root)).toMatch(/\$272\.73 \(\s*9\.16%\) · 24h/);
   });
 
   it('shows no daily move when one holding has none, rather than a partial figure', async () => {
@@ -529,7 +533,7 @@ describe('tokens on mainnet', () => {
     const tree = render(Portfolio as React.ComponentType);
     await act(async () => {});
     mockMarkets.coins = [];
-    expect(textOf(tree.root)).not.toMatch(/today/);
+    expect(textOf(tree.root)).not.toMatch(/· 24h/);
   });
 
   it('lists an ERC-20 with its own decimals, not ether\'s', () => {
@@ -548,6 +552,69 @@ describe('tokens on mainnet', () => {
     const text = textOf(render(Portfolio as React.ComponentType).root);
     expect(text).toMatch(/not counted:.*USDC/i);
     expect(text).toMatch(/not counted:.*BTC/i);
+  });
+
+  it('flags a partial token read and suppresses the daily move', async () => {
+    delete mockTokens.balances.USDT;
+    const tree = render(Portfolio as React.ComponentType);
+    const text = textOf(tree.root);
+    expect(text).toContain('Partial balance');
+    expect(text).toContain('Unavailable: USDT');
+    expect(text).not.toContain('· 24h');
+    expect(text).not.toContain('Loading…');
+  });
+
+  it('never labels an unpriced wallet as a zero fiat balance', () => {
+    mockPrices.prices = {};
+    mockPrices.error = 'offline';
+    const text = textOf(render(Portfolio as React.ComponentType).root);
+    expect(text).not.toContain('$0.00');
+    expect(text).toContain('1.5 ETH');
+    expect(text).toContain('Try again');
+  });
+
+  it('refreshes prices and balances on the same pull', () => {
+    const tree = render(Portfolio as React.ComponentType);
+    const pull = tree.root.find((node) => Boolean(node.props.refreshControl));
+    act(() => pull.props.refreshControl.props.onRefresh());
+    for (const state of [mockPrices, mockTokens, mockBitcoin, mockBalance]) {
+      expect(state.refresh).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('does not leak a private holding into the chart or accessible labels', () => {
+    mockWallet.hideBalances = true;
+    mockParams.symbol = 'USDC';
+    const tree = render(Coin as React.ComponentType);
+    expect(holdingOf(tree.root)).toBe('Balance hidden');
+    expect(textOf(tree.root)).not.toContain('250');
+    expect(textOf(tree.root)).toContain('••••••');
+  });
+
+  it('refreshes both the spot price and the graph', () => {
+    mockParams.symbol = 'ETH';
+    const tree = render(Coin as React.ComponentType);
+    const pull = tree.root.find((node) => Boolean(node.props.refreshControl));
+    act(() => pull.props.refreshControl.props.onRefresh());
+    expect(mockPrices.refresh).toHaveBeenCalled();
+    expect(mockChart.refresh).toHaveBeenCalled();
+  });
+
+  it('offers no payment action for an asset missing on this network', () => {
+    mockParams.symbol = 'SOL';
+    const tree = render(Coin as React.ComponentType);
+    expect(textOf(tree.root)).toContain('unavailable on Ethereum');
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Send' })).toHaveLength(0);
+  });
+
+  it('opens swap for the selected token and does not offer a native-only purchase', () => {
+    mockParams.symbol = 'USDC';
+    const tree = render(Coin as React.ComponentType);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Swap USDC' }).props.onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/(wallet)/swap', params: { sell: 'USDC', request: expect.any(String) },
+    });
+    expect(tree.root.findAllByProps({ accessibilityLabel: 'Buy USDC' })).toHaveLength(0);
   });
 
   it('shows the token balance on its own screen', () => {
@@ -580,7 +647,7 @@ describe('tokens on mainnet', () => {
 
 describe('history', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const History = () => require('../history').default();
+  const History = () => require('../app/history').default();
 
   it('says there is nothing yet rather than showing an empty page', () => {
     mockActivity.items = [];
@@ -615,12 +682,13 @@ describe('history', () => {
     mockActivity.failed = ['BTC'];
     const text = textOf(render(History as React.ComponentType).root);
     expect(text).toMatch(/could not read BTC/i);
+    expect(text).not.toMatch(/no activity yet/i);
   });
 });
 
 describe('assets', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Assets = () => require('../assets').default();
+  const Assets = () => require('../app/assets').default();
 
   it('lists what the wallet holds with its amount', () => {
     const text = textOf(render(Assets as React.ComponentType).root);
@@ -632,6 +700,13 @@ describe('assets', () => {
     const text = textOf(render(Assets as React.ComponentType).root);
     expect(text).toContain('$10,000');
     expect(text.match(/\$/g)?.length).toBe(1);
+  });
+
+  it('also hides amounts and values on the searchable list', () => {
+    mockWallet.hideBalances = true;
+    const tree = render(Assets as React.ComponentType);
+    expect(textOf(tree.root)).not.toMatch(/1\.5|0\.25|10,000/);
+    expect(tree.root.findByProps({ accessibilityLabel: 'Only show assets I hold' }).props.disabled).toBe(true);
   });
 
   it('can narrow the list to what is held', () => {
@@ -648,7 +723,7 @@ describe('assets', () => {
 
 describe('intro', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Intro = () => require('../(onboarding)/intro').default();
+  const Intro = () => require('../app/(onboarding)/intro').default();
 
   it('opens on the brand with a continue button', () => {
     const tree = render(Intro as React.ComponentType);
@@ -661,7 +736,7 @@ describe('intro', () => {
     act(() => {
       tree.root.findAllByProps({ accessibilityLabel: 'Continue' })[0]?.props.onPress();
     });
-    expect(textOf(tree.root)).toContain('Effortless to Exchange');
+    expect(textOf(tree.root)).toContain('Review every swap');
 
     // Two more "Continue"s, then "Get started".
     for (let step = 0; step < 2; step += 1) {
@@ -699,14 +774,34 @@ describe('intro', () => {
 
 describe('bitcoin import', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const Settings = () => require('../bitcoin/settings').default();
-  const Import = () => require('../bitcoin/import').default();
+  const Settings = () => require('../app/bitcoin/settings').default();
+  const Import = () => require('../app/bitcoin/import').default();
   /* eslint-enable @typescript-eslint/no-require-imports */
+
+  it('only switches Bitcoin services after explicit confirmation', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Alert } = require('react-native') as typeof import('react-native');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { bitcoinApiUrl, chooseBitcoinService } = require('@/wallet/bitcoinService') as typeof import('@/wallet/bitcoinService');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      const tree = render(Settings as React.ComponentType);
+      act(() => tree.root.findByProps({ accessibilityLabel: 'Change Bitcoin service' }).props.onPress());
+      expect(bitcoinApiUrl()).toBe('https://mempool.space/api');
+      const accept = alert.mock.calls[0]?.[2]?.[1];
+      act(() => { accept?.onPress?.(); });
+      expect(bitcoinApiUrl()).toBe('https://blockstream.info/api');
+      expect(textOf(tree.root)).toMatch(/Using blockstream.info/);
+    } finally {
+      act(() => chooseBitcoinService('mempool.space'));
+      alert.mockRestore();
+    }
+  });
 
   it('opens from the bitcoin coin screen', () => {
     mockParams.symbol = 'BTC';
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Coin = () => require('../coin/[symbol]').default();
+    const Coin = () => require('../app/coin/[symbol]').default();
     const tree = render(Coin as React.ComponentType);
     act(() => {
       tree.root.findByProps({ accessibilityLabel: 'Bitcoin settings' }).props.onPress();
@@ -749,7 +844,7 @@ describe('bitcoin import', () => {
 
 describe('help', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Support = () => require('../support').default();
+  const Support = () => require('../app/support').default();
 
   it('greets as the design does and lists the design\'s questions', () => {
     const text = textOf(render(Support as React.ComponentType).root);
@@ -776,7 +871,7 @@ describe('help', () => {
 
 describe('unlock', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Unlock = () => require('../(onboarding)/unlock').default();
+  const Unlock = () => require('../app/(onboarding)/unlock').default();
 
   afterEach(() => {
     mockLockout.until = null;
@@ -890,12 +985,12 @@ describe('unlock', () => {
 
 describe('menu', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Menu = () => require('../(wallet)/menu').default();
+  const Menu = () => require('../app/(wallet)/menu').default();
 
   it('reaches every screen off the tab bar, and offers nothing without a server', () => {
     const tree = render(Menu as React.ComponentType);
     const text = textOf(tree.root);
-    for (const label of ['Assets', "NFT's", 'Staking', 'Security', 'History', 'Setting', 'Support']) {
+    for (const label of ['Assets', 'NFTs', 'Staking', 'Security', 'History', 'Settings', 'Support']) {
       expect(text).toContain(label);
     }
     expect(text).not.toMatch(/refer/i);
@@ -904,7 +999,7 @@ describe('menu', () => {
   it('opens settings from the Setting shortcut', () => {
     const tree = render(Menu as React.ComponentType);
     act(() => {
-      tree.root.findByProps({ accessibilityLabel: 'Setting' }).props.onPress();
+      tree.root.findByProps({ accessibilityLabel: 'Settings' }).props.onPress();
     });
     expect(mockRouter.push).toHaveBeenCalledWith('/(wallet)/settings');
   });
@@ -912,7 +1007,7 @@ describe('menu', () => {
 
 describe('buy and sell', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Buy = () => require('../buy').default();
+  const Buy = () => require('../app/buy').default();
 
   beforeEach(() => {
     mockWallet.network = NETWORKS.ethereum;
@@ -948,7 +1043,7 @@ describe('buy and sell', () => {
 
 describe('set passcode', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const SetPasscode = () => require('../(onboarding)/passcode').default();
+  const SetPasscode = () => require('../app/(onboarding)/passcode').default();
   const draft = require('@/wallet/onboardingDraft') as typeof import('@/wallet/onboardingDraft');
   /* eslint-enable @typescript-eslint/no-require-imports */
   const PHRASE =
@@ -962,12 +1057,9 @@ describe('set passcode', () => {
     const tree = render(SetPasscode as React.ComponentType);
     await act(async () => {});
 
-    const inputs = tree.root.findAll(
-      (node) => typeof node.props.onChangeText === 'function' && node.props.secureTextEntry,
-    );
     act(() => {
-      inputs[0]?.props.onChangeText('correct horse battery');
-      inputs[1]?.props.onChangeText('correct horse battery');
+      tree.root.findByProps({ label: 'Passcode' }).props.onChangeText('correct horse battery');
+      tree.root.findByProps({ label: 'Confirm passcode' }).props.onChangeText('correct horse battery');
     });
     const create = tree.root.findAll(
       (node) => node.props.label === 'Create wallet' && typeof node.props.onPress === 'function',
@@ -995,7 +1087,7 @@ describe('set passcode', () => {
 
 describe('security', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Security = () => require('../security').default();
+  const Security = () => require('../app/security').default();
 
   it('locks the wallet when asked to, rather than only showing the unlock screen', async () => {
     const tree = render(Security as React.ComponentType);
@@ -1052,7 +1144,7 @@ describe('security', () => {
     ];
     expect(title).toMatch(/10 wrong passcodes/);
     expect(message).toMatch(/recovery phrase/);
-    act(() => buttons.find((button) => button.text === 'Turn on')?.onPress?.());
+    await act(async () => { buttons.find((button) => button.text === 'Turn on')?.onPress?.(); });
     expect(mockWallet.setAutoWipe).toHaveBeenCalledWith(true);
     alert.mockRestore();
   });
@@ -1074,7 +1166,7 @@ describe('security', () => {
 
 describe('network picker', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Picker = () => require('../network').default();
+  const Picker = () => require('../app/network').default();
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { Alert } = require('react-native') as typeof import('react-native');
 

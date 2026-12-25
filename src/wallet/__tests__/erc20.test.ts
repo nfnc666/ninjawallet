@@ -25,6 +25,10 @@ jest.mock('ethers', () => {
   const actual = jest.requireActual('ethers');
 
   class FakeProvider {
+    async send(method: string) {
+      if (method !== 'eth_chainId') throw new Error('Unexpected RPC method');
+      return '0x' + mockNode.chainId.toString(16);
+    }
     async getNetwork() {
       return actual.Network.from(mockNode.chainId);
     }
@@ -130,6 +134,12 @@ describe('reading balances', () => {
 });
 
 describe('quoteTokenTransfer', () => {
+  it('rejects the wrong chain’s contract and the contract as recipient', async () => {
+    const params = { networkId: 'ethereum' as const, token: USDC, from: FROM, to: TO, amount: 1n };
+    await expect(quoteTokenTransfer({ ...params, networkId: 'base' })).rejects.toThrow(/not listed/);
+    await expect(quoteTokenTransfer({ ...params, to: USDC.address })).rejects.toThrow(/recipient/);
+  });
+
   it('prices a transfer at the estimated gas', async () => {
     const quote = await quoteTokenTransfer({
       networkId: 'ethereum',
@@ -213,10 +223,17 @@ describe('quoteTokenTransfer', () => {
 });
 
 describe('sendToken', () => {
+  it('will not authorize a higher gas charge than the one reviewed', async () => {
+    await expect(
+      sendToken({ networkId: 'ethereum', phrase: PHRASE, reviewedMaxFee: 1n, token: USDC, to: TO, amount: 1n }),
+    ).rejects.toThrow(/fee increased/i);
+    expect(mockNode.sent).toHaveLength(0);
+  });
+
   it('transfers the amount to the recipient', async () => {
     const tx = await sendToken({
       networkId: 'ethereum',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       token: USDC,
       to: TO,
       amount: usdc('25'),
@@ -232,7 +249,7 @@ describe('sendToken', () => {
   it('pins the chain id, so the transaction cannot replay on another chain', async () => {
     await sendToken({
       networkId: 'ethereum',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       token: USDC,
       to: TO,
       amount: usdc('1'),
@@ -246,7 +263,7 @@ describe('sendToken', () => {
     await expect(
       sendToken({
         networkId: 'ethereum',
-        phrase: PHRASE,
+        phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
         token: USDC,
         to: TO,
         amount: usdc('10'),
@@ -257,7 +274,7 @@ describe('sendToken', () => {
 
   it('refuses the native coin', async () => {
     await expect(
-      sendToken({ networkId: 'ethereum', phrase: PHRASE, token: ETH, to: TO, amount: 1n }),
+      sendToken({ networkId: 'ethereum', phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n, token: ETH, to: TO, amount: 1n }),
     ).rejects.toThrow(/native coin/i);
   });
 });

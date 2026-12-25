@@ -1,307 +1,182 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import Svg, { Path } from 'react-native-svg';
 
-import { CoinIcon, CoinRow, ScreenBackground } from '@/components';
+import { NinjaLogo, ScreenBackground } from '@/components';
+import { PortfolioRow } from '@/components/PortfolioRow';
 import { PressableScale, Rise, Skeleton, staggerDelay } from '@/motion';
-import { assetsForNetwork } from '@/wallet/assets';
-import { formatAmount, formatCoin, shortenAddress } from '@/wallet/chain';
-import { changeFor, fetchMarkets, type MarketCoin } from '@/wallet/markets';
-import {
-  fiatValue,
-  formatFiat,
-  networkHasFiatValue,
-  portfolioChange,
-  portfolioTotal,
-} from '@/wallet/prices';
-import { usePrices } from '@/wallet/usePrices';
-import { useBalance } from '@/wallet/useBalance';
-import { useBitcoin } from '@/wallet/useBitcoin';
-import { useTokenBalances } from '@/wallet/useTokenBalances';
-import { useWallet } from '@/wallet/WalletContext';
+import { canChooseBitcoinService } from '@/wallet/bitcoinService';
+import { formatCoin, shortenAddress } from '@/wallet/chain';
+import { formatFiat } from '@/wallet/prices';
+import { HIDDEN, usePortfolio } from '@/wallet/usePortfolio';
 import { colors, radius, spacing, typography } from '@/theme';
 
-/**
- * figma 249:680 ("get started v2") — balance card over the action row and the
- * asset list.
- *
- * The fiat total is shown only on mainnet. Testnet coins do not trade, so a
- * dollar figure for them would be invented; the card shows the coin amount and
- * says so instead.
- */
 export default function Portfolio() {
-  const { network, addresses, currency, hideBalances, setHideBalances } = useWallet();
-  /** A figure, or dots when balances are hidden. Applied to every amount on this screen. */
-  const shown = (text: string) => (hideBalances ? HIDDEN : text);
-  const balance = useBalance(network, addresses?.evm ?? null);
-  const bitcoin = useBitcoin(addresses?.bitcoin ?? null);
-  const tokens = useTokenBalances(network, addresses?.evm ?? null);
-  const assets = assetsForNetwork(network);
-
-  const showFiat = networkHasFiatValue(network);
-  // Every symbol, on every network: a testnet coin has no market and is
-  // dropped by the price feed anyway, while the bitcoin address is derived on
-  // mainnet regardless, so its value is real even here.
-  const { prices, error: priceError } = usePrices(
-    assets.map((asset) => asset.symbol),
-    currency,
-  );
-
-  /** What this asset's row can actually show, or null when nothing was read. */
-  const amountOf = (asset: (typeof assets)[number]): bigint | null => {
-    if (asset.symbol === network.currencySymbol) return balance.value;
-    if (asset.symbol === 'BTC') return bitcoin.balance?.confirmed ?? null;
-    return tokens.balances[asset.symbol] ?? null;
-  };
-
-  const holdings = assets
-    .map((asset) => ({
-      symbol: asset.symbol,
-      amount: amountOf(asset),
-      decimals: asset.unit.decimals,
-    }))
-    .filter(
-      (holding): holding is { symbol: string; amount: bigint; decimals: number } =>
-        holding.amount !== null,
-    );
-
-  // The card sums every holding that could be priced and names the rest, so a
-  // total is never quietly short of an asset the wallet actually holds.
-  const { total, unpriced } = portfolioTotal(holdings, prices);
-
-  // The day's move is a garnish: without market data the card simply has no
-  // such line, and it is never built from only some of the holdings.
-  const [markets, setMarkets] = useState<{ currency: string; coins: MarketCoin[] } | null>(null);
+  const { wallet, native, rows, fiat, dayChange, missing, unpriced, incomplete,
+    priceError, loading, refresh } = usePortfolio();
+  const { network, addresses, currency, hideBalances, setHideBalances } = wallet;
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (!showFiat) return;
-    let cancelled = false;
-    fetchMarkets(currency)
-      .then((coins) => {
-        if (!cancelled) setMarkets({ currency, coins });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [currency, showFiat]);
-  const coins = markets !== null && markets.currency === currency ? markets.coins : [];
-  const dayChange = showFiat
-    ? portfolioChange(
-        holdings,
-        prices,
-        Object.fromEntries(
-          holdings.map((holding) => [holding.symbol, changeFor(holding.symbol, coins)]),
-        ),
-      )
-    : null;
-  const nativeAmount = balance.value;
-  const nativeFiat = showFiat && holdings.length > 0 ? total : null;
-  const loading = balance.loading || bitcoin.loading || tokens.loading;
-  const refreshAll = () => {
-    balance.refresh();
-    bitcoin.refresh();
-    tokens.refresh();
-  };
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copyAddress() {
+    if (!addresses) return;
+    try {
+      if (await Clipboard.setStringAsync(addresses.evm) === false) throw new Error();
+      setCopied(true);
+    } catch {
+      Alert.alert('Could not copy address', 'Open Receive to view and share your full address.');
+    }
+  }
+
+  const title = !network.isMainnet ? 'Test balance — not real money'
+    : fiat === null && native.value !== null ? network.currencySymbol + ' balance'
+    : incomplete ? 'Partial balance' : 'Total balance';
+  const amount = fiat !== null ? formatFiat(fiat, currency) : native.value !== null
+    ? `${formatCoin(native.value, network)} ${network.currencySymbol}` : null;
 
   return (
     <ScreenBackground glow>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={refreshAll} tintColor={colors.text} />
-        }
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh} tintColor={colors.text} />}
       >
         <View style={styles.topBar}>
+          <NinjaLogo size={44} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Network: ${network.name}. Change network`}
-            hitSlop={8}
             onPress={() => router.push('/network')}
+            style={styles.network}
           >
-            <Text style={styles.greeting}>Main balance</Text>
             <View style={styles.networkRow}>
               <Text style={styles.networkName}>{network.name}</Text>
-              <Ionicons name="chevron-down" size={16} color={colors.text} />
+              <Ionicons name="chevron-down" size={15} color={colors.textMuted} />
             </View>
+            <Text style={styles.caption}>{network.isMainnet ? 'Mainnet' : 'Test network'}</Text>
           </Pressable>
-          <View style={styles.topActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="History"
-              hitSlop={12}
-              onPress={() => router.push('/history')}
-            >
-              <Ionicons name="time-outline" size={22} color={colors.text} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Settings"
-              hitSlop={12}
-              onPress={() => router.push('/(wallet)/settings')}
-            >
-              <Ionicons name="settings-outline" size={22} color={colors.text} />
-            </Pressable>
-          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="History" style={styles.tool}
+            onPress={() => router.push('/history')}>
+            <Ionicons name="time-outline" size={23} color={colors.text} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Settings" style={styles.tool}
+            onPress={() => router.push('/(wallet)/settings')}>
+            <Ionicons name="settings-outline" size={22} color={colors.text} />
+          </Pressable>
         </View>
 
         <Rise>
           <LinearGradient
-            colors={colors.gradientHero}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.balanceCard}
+            colors={['#482185', '#83268D', '#B33365', '#F88746']}
+            locations={[0, 0.51, 0.78, 1]}
+            start={{ x: 0, y: 0.22 }} end={{ x: 1, y: 0.85 }}
+            style={styles.card}
           >
-            <View style={styles.balanceHead}>
-              <Text style={styles.balanceLabel}>
-                {showFiat ? 'Total balance' : 'Test balance — not real money'}
-              </Text>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg width="100%" height="100%" viewBox="0 0 360 184" preserveAspectRatio="none">
+                {Array.from({ length: 17 }, (_, i) => (
+                  <Path key={i}
+                    d={`M ${118 + i * 6} 210 C 270 ${173 + i * 3}, ${220 + i * 8} ${60 + i * 6}, 395 ${29 + i * 6}`}
+                    stroke="#FFF2D4" strokeWidth={0.9} opacity={0.18 + i * 0.012} fill="none" />
+                ))}
+              </Svg>
+            </View>
+            <View style={styles.head}>
+              <Text style={styles.label}>{title}</Text>
               <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: hideBalances }}
-                accessibilityLabel="Hide balances"
-                hitSlop={12}
+                accessibilityRole="switch" accessibilityState={{ checked: hideBalances }}
+                accessibilityLabel="Hide balances" hitSlop={12}
                 onPress={() => setHideBalances(!hideBalances)}
               >
-                <Ionicons
-                  name={hideBalances ? 'eye-off-outline' : 'eye-outline'}
-                  size={20}
-                  color={colors.text}
-                />
+                <Ionicons name={hideBalances ? 'eye-off-outline' : 'eye-outline'} size={22} color={colors.text} />
               </Pressable>
             </View>
-
-            {nativeFiat !== null ? (
-              <Text style={styles.balanceValue} accessibilityRole="text">
-                {shown(formatFiat(nativeFiat, currency))}
+            {amount !== null || hideBalances || native.error ? (
+              <Text style={[styles.value, amount && amount.length > 12 && styles.longValue]}>
+                {hideBalances ? HIDDEN : amount ?? '—'}
               </Text>
-            ) : nativeAmount !== null ? (
-              <Text style={styles.balanceValue} accessibilityRole="text">
-                {shown(`${formatCoin(nativeAmount, network)} ${network.currencySymbol}`)}
-              </Text>
-            ) : balance.error !== null ? (
-              <Text style={styles.balanceValue}>—</Text>
-            ) : (
-              // Still loading: a bar the shape of the figure, never a number.
-              <Skeleton width={190} height={40} style={styles.balanceSkeleton} />
-            )}
+            ) : <Skeleton width={184} height={42} />}
 
-            {nativeFiat !== null && dayChange !== null && !hideBalances ? (
-              <View style={styles.dayChange}>
-                <Ionicons
-                  name={dayChange.amount >= 0 ? 'arrow-up' : 'arrow-down'}
-                  size={14}
-                  color={colors.text}
-                />
-                <Text style={styles.dayChangeText}>
-                  {formatFiat(Math.abs(dayChange.amount), currency)} (
-                  {Math.abs(dayChange.percent).toFixed(2)}%) today
+            {dayChange !== null && !hideBalances ? (
+              <View style={styles.move}>
+                <Ionicons name={dayChange.amount >= 0 ? 'arrow-up' : 'arrow-down'} size={14} color={colors.text} />
+                <Text style={styles.moveText}>
+                  {formatFiat(Math.abs(dayChange.amount), currency)} ({Math.abs(dayChange.percent).toFixed(2)}%) · 24h
                 </Text>
               </View>
-            ) : null}
-
-            {nativeFiat !== null && nativeAmount !== null ? (
-              <Text style={styles.balanceSub}>
-                {shown(`${formatCoin(nativeAmount, network)} ${network.currencySymbol}`)}
+            ) : (
+              <Text style={styles.scope}>
+                {!network.isMainnet ? 'Bitcoin still uses real funds'
+                  : incomplete ? 'Some values are unavailable' : `${network.name} + Bitcoin`}
               </Text>
-            ) : null}
-
-            {showFiat && nativeFiat === null && nativeAmount !== null ? (
-              <Text style={styles.balanceSub}>
-                {priceError ?? 'Price unavailable'} — showing coin amount only
-              </Text>
-            ) : null}
-
-            {/* A total that silently drops an asset is worse than one that says
-              which asset it dropped. */}
-            {nativeFiat !== null && unpriced.length > 0 ? (
-              <Text style={styles.balanceSub}>
-                Not counted: {unpriced.join(', ')} — no price available
-              </Text>
-            ) : null}
+            )}
 
             {addresses !== null ? (
-              <Text style={styles.address}>{shortenAddress(addresses.evm)}</Text>
-            ) : null}
-
-            {balance.error !== null ? (
-              <Text style={styles.balanceError}>{balance.error}</Text>
+              <Pressable style={styles.address} accessibilityRole="button" hitSlop={6}
+                accessibilityLabel={`Copy ${network.name} address`} onPress={copyAddress}>
+                <Text accessibilityLiveRegion="polite" style={styles.moveText}>
+                  {copied ? 'Address copied' : shortenAddress(addresses.evm)}
+                </Text>
+                <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={14} color={colors.text} />
+              </Pressable>
             ) : null}
           </LinearGradient>
         </Rise>
 
-        {/* The four everyday actions. Sell, staking, NFTs and markets live in
-            the More tab, so this row stays calm instead of two rows of
-            differently sized buttons. */}
+        {!loading && (incomplete || priceError || native.error) ? (
+          <Pressable accessibilityRole="button" onPress={refresh} style={styles.notice}>
+            <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
+            <View style={styles.network}>
+              {native.error ? <Text style={styles.noticeText}>{native.error}</Text> : null}
+              {missing.length ? <Text style={styles.noticeText}>Unavailable: {missing.join(', ')}</Text> : null}
+              {unpriced.length && !hideBalances ? (
+                <Text style={styles.noticeText}>Not counted: {unpriced.join(', ')} — no price available</Text>
+              ) : priceError ? <Text style={styles.noticeText}>Prices unavailable</Text> : null}
+              <Text style={styles.link}>Try again</Text>
+            </View>
+          </Pressable>
+        ) : null}
+
+        {!loading && missing.includes('BTC') && canChooseBitcoinService ? (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/bitcoin/settings')}>
+            <Text style={styles.link}>Change Bitcoin service</Text>
+          </Pressable>
+        ) : null}
+
         <View style={styles.actions}>
-          <ActionButton
-            icon="arrow-up"
-            label="Send"
-            onPress={() => router.push(`/send/${network.currencySymbol}`)}
-          />
-          <ActionButton
-            icon="arrow-down"
-            label="Receive"
-            onPress={() => router.push(`/receive/${network.currencySymbol}`)}
-          />
-          <ActionButton
-            icon="swap-horizontal"
-            label="Swap"
-            onPress={() => router.push('/(wallet)/swap')}
-          />
+          <ActionButton icon="arrow-up" label="Send" onPress={() => router.push(`/send/${network.currencySymbol}`)} />
+          <ActionButton icon="arrow-down" label="Receive" onPress={() => router.push(`/receive/${network.currencySymbol}`)} />
+          <ActionButton icon="swap-horizontal" label="Swap" onPress={() => router.push('/(wallet)/swap')} />
           <ActionButton icon="card-outline" label="Buy" onPress={() => router.push('/buy')} />
         </View>
 
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Assets</Text>
-          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/assets')}>
-            <Text style={styles.seeAll}>See all</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.assets}>
-          {assets.map((asset, index) => {
-            const held = amountOf(asset);
-            const assetPrice = prices[asset.symbol];
-            const rowFiat =
-              held !== null && assetPrice !== undefined
-                ? fiatValue(held, asset.unit.decimals, assetPrice)
-                : null;
-
-            return (
-              <Rise key={asset.symbol} delay={staggerDelay(index, 120)}>
-                <CoinRow
-                  symbol={asset.symbol}
-                  name={asset.name}
-                  balance={
-                    held === null
-                      ? undefined
-                      : shown(`${formatAmount(held, asset.unit)} ${asset.symbol}`)
-                  }
-                  value={rowFiat !== null ? shown(formatFiat(rowFiat, currency)) : undefined}
-                  // The note explains what the row cannot do; once a balance is
-                  // real, only the missing half is still worth saying.
-                  note={asset.support === 'full' && held !== null ? undefined : asset.note}
-                  onPress={() => router.push(`/coin/${asset.symbol}`)}
-                />
-              </Rise>
-            );
-          })}
+        <View style={styles.list}>
+          <View style={styles.head}>
+            <Text style={styles.sectionTitle}>Assets</Text>
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/assets')}>
+              <Text style={styles.link}>See all</Text>
+            </Pressable>
+          </View>
+          {rows.map((row, index) => (
+            <Rise key={row.asset.symbol} delay={staggerDelay(index, 80)}>
+              <PortfolioRow row={row} wallet={wallet} />
+            </Rise>
+          ))}
         </View>
 
         {!network.isMainnet ? (
-          <Pressable
-            style={styles.faucet}
-            onPress={() => router.push('/(wallet)/settings')}
-            accessibilityRole="button"
-          >
-            <CoinIcon symbol={network.currencySymbol} size={28} />
-            <Text style={styles.faucetText}>
-              You are on {network.name}. Coins here have no value — get some free from a faucet to
-              try a transfer.
-            </Text>
+          <Pressable style={styles.notice} onPress={() => router.push('/network')} accessibilityRole="button">
+            <Ionicons name="flask-outline" size={22} color={colors.warning} />
+            <Text style={styles.noticeText}>Get free Sepolia test coins</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
         ) : null}
       </ScrollView>
@@ -309,157 +184,50 @@ export default function Portfolio() {
   );
 }
 
-/** What stands in for an amount while balances are hidden. */
-const HIDDEN = '••••••';
-
-function ActionButton({
-  icon,
-  label,
-  onPress,
-}: {
+function ActionButton({ icon, label, onPress }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   onPress: () => void;
 }) {
   return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      pressedScale={0.94}
-      style={styles.action}
-    >
-      <View style={styles.actionCircle}>
-        <Ionicons name={icon} size={22} color={colors.text} />
+    <PressableScale accessibilityRole="button" accessibilityLabel={label}
+      onPress={onPress} pressedScale={0.94} style={styles.action}>
+      <View style={styles.circle}>
+        <Ionicons name={icon} size={24} color={colors.text} />
       </View>
-      <Text style={styles.actionLabel}>{label}</Text>
+      <Text style={styles.label}>{label}</Text>
     </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  seeAll: {
-    ...typography.bodySmall,
-    color: colors.gradient[1],
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xl,
-  },
-  content: {
-    gap: spacing.xl,
-    paddingBottom: spacing.xxxl,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  greeting: {
-    ...typography.bodySmall,
-    color: colors.textMuted,
-  },
-  networkRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  networkName: {
-    ...typography.body,
-    color: colors.text,
-  },
-  balanceCard: {
-    gap: spacing.sm,
-    padding: spacing.xl,
-    borderRadius: radius.sheet,
-  },
-  dayChange: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
-  },
-  dayChangeText: { ...typography.caption, color: colors.text },
-  balanceHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  balanceLabel: {
-    ...typography.bodySmall,
-    color: colors.text,
-    opacity: 0.9,
-  },
-  balanceSkeleton: { marginVertical: 2 },
-  balanceValue: {
-    ...typography.displayLarge,
-    color: colors.text,
-  },
-  balanceSub: {
-    ...typography.bodySmall,
-    color: colors.text,
-    opacity: 0.9,
-  },
-  address: {
-    ...typography.bodySmall,
-    color: colors.text,
-    opacity: 0.85,
-  },
-  balanceError: {
-    ...typography.caption,
-    color: colors.text,
-    opacity: 0.9,
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  action: {
-    flex: 1,
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  actionCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  actionPressed: {
-    backgroundColor: colors.surfacePressed,
-  },
-  actionLabel: {
-    ...typography.bodySmall,
-    color: colors.text,
-  },
-  sectionTitle: {
-    ...typography.title,
-    color: colors.text,
-  },
-  assets: {
-    gap: spacing.md,
-  },
-  faucet: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-  },
-  faucetText: {
-    ...typography.caption,
-    flex: 1,
-    color: colors.textMuted,
-  },
+  content: { gap: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  network: { flex: 1, gap: 2 },
+  networkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  networkName: { ...typography.body, fontWeight: '600', color: colors.text, flexShrink: 1 },
+  caption: { ...typography.caption, color: colors.textMuted },
+  tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center',
+    justifyContent: 'center', backgroundColor: colors.surface },
+  card: { gap: 6, padding: spacing.xl, borderRadius: radius.sheet, overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  label: { ...typography.bodySmall, color: colors.text, flexShrink: 1 },
+  value: { ...typography.displayLarge, letterSpacing: -1, color: colors.text, fontVariant: ['tabular-nums'] },
+  longValue: { fontSize: 25, lineHeight: 34, letterSpacing: -0.4 },
+  move: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  moveText: { ...typography.bodySmall, flexShrink: 1, color: colors.text },
+  scope: { ...typography.bodySmall, color: '#F4DFF7' },
+  address: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm,
+    paddingHorizontal: 12, minHeight: 34, borderRadius: radius.pill, marginTop: spacing.sm,
+    backgroundColor: 'rgba(15, 7, 29, 0.32)' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg,
+    backgroundColor: colors.surface, borderRadius: radius.card },
+  noticeText: { ...typography.bodySmall, color: colors.textMuted, flexShrink: 1 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between' },
+  action: { flex: 1, alignItems: 'center', gap: spacing.sm },
+  circle: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#352443', borderWidth: 1, borderColor: colors.border },
+  sectionTitle: { ...typography.title, color: colors.text },
+  link: { ...typography.bodySmall, color: colors.accent },
+  list: { gap: spacing.sm },
 });

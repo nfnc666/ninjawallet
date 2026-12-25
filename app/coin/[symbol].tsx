@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -36,6 +36,8 @@ import {
 } from '@/wallet/chartData';
 import { findCurrency } from '@/wallet/currency';
 import { fiatValue, formatFiat, networkHasFiatValue } from '@/wallet/prices';
+import { openExternal } from '@/wallet/openExternal';
+import { HIDDEN } from '@/wallet/usePortfolio';
 import { useBalance } from '@/wallet/useBalance';
 import { useBitcoin } from '@/wallet/useBitcoin';
 import { useHistory } from '@/wallet/useHistory';
@@ -67,7 +69,7 @@ type Tab = 'activity' | 'about';
  */
 export default function CoinDetail() {
   const { symbol } = useLocalSearchParams<{ symbol: string }>();
-  const { network, addresses, currency } = useWallet();
+  const { network, addresses, currency, hideBalances } = useWallet();
 
   const asset = assetsForNetwork(network).find((candidate) => candidate.symbol === symbol);
   const isNative = symbol === network.currencySymbol;
@@ -82,7 +84,8 @@ export default function CoinDetail() {
   const bitcoin = useBitcoin(isBitcoin ? (addresses?.bitcoin ?? null) : null, true);
 
   const [range, setRange] = useState<ChartRangeId>(DEFAULT_RANGE);
-  const [mode, setMode] = useState<ChartMode>('price');
+  const [selectedMode, setMode] = useState<ChartMode>('price');
+  const mode = hideBalances ? 'price' : selectedMode;
   const [tab, setTab] = useState<Tab>('activity');
   const [scrubbed, setScrubbed] = useState<PricePoint | null>(null);
 
@@ -92,9 +95,9 @@ export default function CoinDetail() {
   const showFiat = isBitcoin || networkHasFiatValue(network);
   const unit = asset?.unit ?? unitOf(network);
 
-  const { prices } = usePrices(showFiat ? [symbol] : [], currency);
-  const chart = usePriceSeries(showFiat ? symbol : null, range, currency);
-  const price = prices[symbol];
+  const spot = usePrices(showFiat && asset ? [symbol] : [], currency);
+  const chart = usePriceSeries(showFiat && asset ? symbol : null, range, currency);
+  const price = spot.prices[symbol];
 
   const held = isBitcoin
     ? (bitcoin.balance?.confirmed ?? null)
@@ -117,16 +120,22 @@ export default function CoinDetail() {
   const loading = isBitcoin
     ? bitcoin.loading
     : balance.loading || tokens.loading || history.loading;
-  const balanceError = isBitcoin ? bitcoin.error : (tokens.error ?? balance.error);
+  const balanceError = isBitcoin ? bitcoin.error : token
+    ? tokens.error ?? (!tokens.loading && held === null ? 'Token balance unavailable.' : null)
+    : balance.error;
   const entries = isBitcoin ? bitcoin.entries : history.entries;
   const historyError = isBitcoin ? bitcoin.error : history.error;
   const refresh = () => {
+    if (showFiat) {
+      spot.refresh();
+      chart.refresh();
+    }
     if (isBitcoin) {
       bitcoin.refresh();
       return;
     }
-    balance.refresh();
-    tokens.refresh();
+    if (isNative) balance.refresh();
+    if (token) tokens.refresh();
     history.refresh();
   };
   const pending = bitcoin.balance?.pending ?? 0n;
@@ -137,6 +146,16 @@ export default function CoinDetail() {
   const headline =
     scrubbed !== null ? scrubbed.price : mode === 'balance' ? holdingFiat : (price ?? null);
   const change = series?.changePercent ?? null;
+
+  if (!asset) {
+    return (
+      <ScreenBackground>
+        <ScreenHeader title="Asset unavailable" />
+        <Text style={styles.activityText}>This asset is unavailable on {network.name}.</Text>
+        <Button label="View supported assets" onPress={() => router.replace('/assets')} />
+      </ScreenBackground>
+    );
+  }
 
   return (
     <ScreenBackground glow>
@@ -161,7 +180,7 @@ export default function CoinDetail() {
         contentContainerStyle={styles.body}
         scrollEnabled={scrubbed === null}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={colors.text} />
+          <RefreshControl refreshing={loading || spot.loading || chart.loading} onRefresh={refresh} tintColor={colors.text} />
         }
       >
         <View style={styles.cardWrap}>
@@ -210,7 +229,12 @@ export default function CoinDetail() {
                     {headline !== null ? (
                       <Text style={styles.bandValue}>{formatFiat(headline, currency)}</Text>
                     ) : (
-                      <Skeleton width={150} height={36} style={styles.bandSkeleton} />
+                      spot.loading || (mode === 'balance' && loading) ? (
+                        <Skeleton width={150} height={36} style={styles.bandSkeleton} />
+                      ) : (
+                        <Text style={styles.onCardText}>{mode === 'balance' && held === null
+                          ? 'Balance unavailable' : 'Price unavailable'}</Text>
+                      )
                     )}
                   </>
                 ) : (
@@ -237,7 +261,7 @@ export default function CoinDetail() {
                     </View>
                   ) : null}
 
-                  <View style={styles.segment}>
+                  {!hideBalances ? <View style={styles.segment}>
                     {(['price', 'balance'] as const).map((option) => (
                       <Pressable
                         key={option}
@@ -251,7 +275,7 @@ export default function CoinDetail() {
                         </Text>
                       </Pressable>
                     ))}
-                  </View>
+                  </View> : null}
 
                   <View style={styles.chartArea}>
                     {chart.error !== null ? (
@@ -315,12 +339,14 @@ export default function CoinDetail() {
             style={styles.holding}
             accessible
             accessibilityLabel={
-              held !== null ? `${formatAmount(held, unit)} ${symbol}` : 'Balance unavailable'
+              hideBalances ? 'Balance hidden' : held !== null ? `${formatAmount(held, unit)} ${symbol}` : 'Balance unavailable'
             }
           >
             <View style={styles.holdingSide}>
-              {held !== null ? (
-                <Text style={styles.holdingAmount}>{formatAmount(held, unit)}</Text>
+              {hideBalances || held !== null ? (
+                <Text style={styles.holdingAmount} adjustsFontSizeToFit numberOfLines={1}>
+                  {hideBalances || held === null ? HIDDEN : formatAmount(held, unit)}
+                </Text>
               ) : loading && balanceError === null ? (
                 // A grey bar while it loads: not a zero, and not a guess.
                 <Skeleton width={90} height={28} />
@@ -331,8 +357,8 @@ export default function CoinDetail() {
             </View>
             <View style={styles.holdingDivider} />
             <View style={styles.holdingSide}>
-              <Text style={styles.holdingValue}>
-                {holdingFiat !== null ? formatFiat(holdingFiat, currency) : '—'}
+              <Text style={styles.holdingValue} adjustsFontSizeToFit numberOfLines={1}>
+                {hideBalances ? HIDDEN : holdingFiat !== null ? formatFiat(holdingFiat, currency) : '—'}
               </Text>
               <Text style={styles.holdingLabel}>Value</Text>
             </View>
@@ -341,7 +367,7 @@ export default function CoinDetail() {
 
         {/* Unconfirmed coins are called out, never folded into the balance:
             a transaction in the mempool can still be replaced or dropped. */}
-        {isBitcoin && pending !== 0n ? (
+        {isBitcoin && !hideBalances && pending !== 0n ? (
           <Text style={styles.pending}>
             {pending > 0n ? '+' : '−'}
             {formatAmount(pending < 0n ? -pending : pending, unit)} {symbol} unconfirmed
@@ -359,7 +385,7 @@ export default function CoinDetail() {
             </Text>
           </Card>
         ) : (
-          <ActionBar symbol={symbol} />
+          network.isMainnet ? <ActionBar symbol={symbol} native={isNative} /> : null
         )}
 
         {token !== undefined ? (
@@ -429,9 +455,10 @@ export default function CoinDetail() {
               <Rise key={`${entry.hash}-${index}`} delay={staggerDelay(index)}>
                 <HistoryRow
                   entry={entry}
+                  hidden={hideBalances}
                   unit={unit}
                   onPress={() =>
-                    Linking.openURL(
+                    openExternal(
                       isBitcoin
                         ? bitcoinExplorer.tx(entry.hash)
                         : network.explorerTxUrl(entry.hash),
@@ -479,9 +506,11 @@ function EdgePill({
  * The design's third action is "Shop", which this wallet has no shop behind;
  * the slot sells instead, which is the other half of what the ramp does.
  */
-function ActionBar({ symbol }: { symbol: string }) {
+function ActionBar({ symbol, native }: { symbol: string; native: boolean }) {
   const actions = [
-    { label: 'Swap', icon: 'repeat', onPress: () => router.push('/(wallet)/swap') },
+    { label: 'Swap', icon: 'repeat', onPress: () => router.push({
+      pathname: '/(wallet)/swap', params: { sell: symbol, request: String(Date.now()) },
+    }) },
     { label: 'Buy', icon: 'logo-usd', onPress: () => router.push('/buy') },
     {
       label: 'Sell',
@@ -489,6 +518,7 @@ function ActionBar({ symbol }: { symbol: string }) {
       onPress: () => router.push({ pathname: '/buy', params: { side: 'sell' } }),
     },
   ] as const;
+  const available = native ? actions : actions.slice(0, 1);
 
   return (
     <View style={styles.actionsBlock}>
@@ -498,7 +528,7 @@ function ActionBar({ symbol }: { symbol: string }) {
         end={{ x: 1, y: 0.5 }}
         style={styles.actionBar}
       >
-        {actions.map((action, index) => (
+        {available.map((action, index) => (
           <React.Fragment key={action.label}>
             {index > 0 ? <View style={styles.actionDivider} /> : null}
             <PressableScale
@@ -514,7 +544,7 @@ function ActionBar({ symbol }: { symbol: string }) {
         ))}
       </LinearGradient>
       <View style={styles.actionLabels}>
-        {actions.map((action) => (
+        {available.map((action) => (
           <Text key={action.label} style={styles.actionLabel}>
             {action.label}
           </Text>
@@ -568,8 +598,12 @@ function About({
           accessibilityRole="button"
           accessibilityLabel={`Copy your ${symbol} address`}
           onPress={async () => {
-            await Clipboard.setStringAsync(address);
-            setCopied(true);
+            try {
+              if (await Clipboard.setStringAsync(address) === false) throw new Error();
+              setCopied(true);
+            } catch {
+              Alert.alert('Could not copy address', 'Try again or use the Receive screen.');
+            }
           }}
           style={styles.aboutRow}
         >
@@ -582,7 +616,7 @@ function About({
         <Button
           label="Open in explorer"
           variant="ghost"
-          onPress={() => Linking.openURL(explorerUrl)}
+          onPress={() => openExternal(explorerUrl)}
         />
       ) : null}
     </Card>
@@ -752,8 +786,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   rangePill: {
-    minWidth: 44,
-    height: 38,
+    flex: 1,
+    minHeight: 42,
     borderRadius: radius.card,
     alignItems: 'center',
     justifyContent: 'center',

@@ -1,11 +1,12 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 
 import { Card, ScreenBackground, ScreenHeader } from '@/components';
 import { PressableScale, Rise, staggerDelay } from '@/motion';
+import { canChooseBitcoinService, chooseBitcoinService, useBitcoinService } from '@/wallet/bitcoinService';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const ROWS = [
@@ -36,6 +37,18 @@ const ROWS = [
  * that changes nothing.
  */
 export default function BitcoinSettings() {
+  const service = useBitcoinService();
+  const alternative = service === 'mempool.space' ? 'blockstream.info' : 'mempool.space';
+  function switchService() {
+    Alert.alert(
+      `Use ${alternative}?`,
+      `This service will see your IP address, public Bitcoin addresses and Bitcoin transaction requests until the app restarts. Your private keys stay on your device.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Switch service', onPress: () => chooseBitcoinService(alternative) },
+      ],
+    );
+  }
   return (
     <ScreenBackground>
       <ScreenHeader title="Bitcoin setting" />
@@ -68,6 +81,17 @@ export default function BitcoinSettings() {
           </PressableScale>
         </Rise>
 
+        {canChooseBitcoinService ? (
+          <Card style={styles.row}>
+            <Text style={styles.rowTitle}>Bitcoin service</Text>
+            <Text style={styles.serviceBody}>Using {service} for balances, activity, fees and transfers. You can switch if it is unavailable.</Text>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Change Bitcoin service"
+              onPress={switchService} style={styles.serviceButton}>
+              <Text style={styles.serviceLink}>Use {alternative}</Text>
+            </PressableScale>
+          </Card>
+        ) : null}
+
         {ROWS.map((row, index) => (
           <Rise key={row.title} delay={staggerDelay(index + 1)}>
             <Card style={styles.row}>
@@ -88,6 +112,9 @@ export default function BitcoinSettings() {
 
 const styles = StyleSheet.create({
   body: { gap: spacing.lg, paddingBottom: spacing.xxxl },
+  serviceBody: { ...typography.bodySmall, color: colors.textMuted },
+  serviceButton: { minHeight: 44, justifyContent: 'center' },
+  serviceLink: { ...typography.body, color: colors.accent },
   importCard: { gap: spacing.md, padding: spacing.xl, borderRadius: radius.sheet },
   importHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   importTitle: { ...typography.body, color: colors.text, flex: 1 },

@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "scheme": "ninjawallet",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#190E23",
+    "backgroundColor": "#150F20",
     "plugins": [
       "expo-router",
       [
@@ -16,19 +16,21 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#190E23"
+          "backgroundColor": "#150F20"
         }
       ],
       [
         "expo-secure-store",
         {
-          "configureAndroidBackup": false,
+          "configureAndroidBackup": true,
           "faceIDPermission": "Ninja Wallet uses Face ID to unlock your wallet keys."
         }
       ],
       [
         "expo-camera",
         {
+          "recordAudioAndroid": false,
+          "microphonePermission": false,
           "cameraPermission": "Ninja Wallet uses the camera only to read payment QR codes on this device."
         }
       ],

@@ -1,5 +1,9 @@
 import { formatUnits, getAddress, isAddress } from 'ethers';
 
+import { isBitcoinAddress } from './bitcoinSend';
+import { NETWORKS, type NetworkConfig } from './networks';
+import { isNativeToken, tokensForNetwork, type Token } from './tokens';
+
 /**
  * Parsing what a QR code actually contains.
  *
@@ -23,6 +27,8 @@ export interface PaymentRequest {
   amount: string | null;
   /** EIP-681 chain id, when the payload pinned one. */
   chainId: number | null;
+  /** Absent for a bare address, null for a native payment, otherwise an allowlisted ERC-20. */
+  tokenSymbol?: string | null;
 }
 
 export class UnreadablePaymentCodeError extends Error {
@@ -32,8 +38,11 @@ export class UnreadablePaymentCodeError extends Error {
   }
 }
 
-/** Bech32 mainnet/testnet P2WPKH or P2TR, plus base58 legacy. */
-const BITCOIN_ADDRESS = /^(bc1|tb1)[023456789acdefghjklmnpqrstuvwxyz]{6,87}$|^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;
+/** Copy still provides a plain address. The QR also specifies network and asset. */
+export function evmReceiveCode(address: string, network: NetworkConfig, token?: Token): string {
+  if (!token || isNativeToken(token)) return `ethereum:${address}@${network.chainId}`;
+  return `ethereum:${token.address}@${network.chainId}/transfer?address=${address}`;
+}
 
 /**
  * Bech32 is case-insensitive but never mixed-case, and QR codes often carry it
@@ -45,7 +54,15 @@ function normalizeBitcoinAddress(address: string): string {
 }
 
 function parseQuery(search: string): URLSearchParams {
-  return new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const params = new URLSearchParams(search);
+  const seen = new Set<string>();
+  params.forEach((_, key) => {
+    if (seen.has(key) || key.startsWith('req-')) {
+      throw new UnreadablePaymentCodeError('This payment code has duplicate or unsupported required fields.');
+    }
+    seen.add(key);
+  });
+  return params;
 }
 
 /** Amounts must be plain decimals; anything else is not a number we will use. */
@@ -59,7 +76,7 @@ function readAmount(raw: string | null): string | null {
 const NATIVE_DECIMALS = 18;
 
 /**
- * Reads an EIP-681 `value` into whole coins.
+ * Reads an EIP-681 `value` or token `uint256` into whole coins.
  *
  * `value` is denominated in **wei**, not ether, and the spec allows scientific
  * notation (`2.014e18`). Reading it as whole coins is a factor of 10^18 out:
@@ -69,7 +86,7 @@ const NATIVE_DECIMALS = 18;
  * wei — `0.5`, or `1.5e0` — is not an amount that can exist, so it is dropped
  * rather than rounded.
  */
-function readWeiValue(raw: string | null): string | null {
+function readAtomicValue(raw: string | null, decimals: number): string | null {
   if (raw === null) return null;
 
   const match = /^(\d+)(?:\.(\d+))?(?:[eE](\d+))?$/.exec(raw.trim());
@@ -83,10 +100,10 @@ function readWeiValue(raw: string | null): string | null {
   // integer. The cap keeps a hostile exponent from building a giant string.
   if (!Number.isInteger(exponent) || exponent > 80 || exponent < fraction.length) return null;
 
-  const wei = BigInt(whole + fraction + '0'.repeat(exponent - fraction.length));
-  if (wei === 0n) return null;
+  const units = BigInt(whole + fraction + '0'.repeat(exponent - fraction.length));
+  if (units === 0n || units >= (1n << 256n)) return null;
 
-  return formatUnits(wei, NATIVE_DECIMALS).replace(/\.0$/, '');
+  return formatUnits(units, decimals).replace(/\.0$/, '');
 }
 
 /**
@@ -112,7 +129,7 @@ export function parsePaymentCode(input: string): PaymentRequest {
   if (isAddress(raw)) {
     return { chain: 'evm', address: getAddress(raw), amount: null, chainId: null };
   }
-  if (BITCOIN_ADDRESS.test(normalizeBitcoinAddress(raw))) {
+  if (isBitcoinAddress(normalizeBitcoinAddress(raw))) {
     return { chain: 'bitcoin', address: normalizeBitcoinAddress(raw), amount: null, chainId: null };
   }
 
@@ -127,36 +144,51 @@ function parseEip681(body: string): PaymentRequest {
   const target = queryStart === -1 ? withoutPrefix : withoutPrefix.slice(0, queryStart);
   const query = parseQuery(queryStart === -1 ? '' : withoutPrefix.slice(queryStart));
 
-  // A function call (`…/transfer`) moves a token, not the native coin. Reading
-  // it as a plain transfer would send ether to a token contract.
   const [addressPart, ...rest] = target.split('/');
-  if (rest.length > 0) {
-    throw new UnreadablePaymentCodeError(
-      'That code requests a contract call, which this wallet cannot build.',
-    );
-  }
-
-  const [address, chainPart] = (addressPart ?? '').split('@');
+  const [address, chainPart, ...extra] = (addressPart ?? '').split('@');
   if (address === undefined || !isAddress(address)) {
     throw new UnreadablePaymentCodeError('That code does not contain a valid Ethereum address.');
   }
 
   let chainId: number | null = null;
-  if (chainPart !== undefined && chainPart !== '') {
+  if (chainPart !== undefined) {
     const parsed = Number(chainPart);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
+    if (extra.length || !/^\d+$/.test(chainPart) || !Number.isSafeInteger(parsed) || parsed <= 0) {
       throw new UnreadablePaymentCodeError('That code names a chain this wallet cannot read.');
     }
     chainId = parsed;
   }
 
+  // Rebuild only simple transfers for listed deployments. Never pass a QR's
+  // arbitrary calldata to the signer or mistake a contract for the payee.
+  if (rest.length > 0) {
+    const network = Object.values(NETWORKS).find((item) => item.chainId === chainId);
+    const token = network && tokensForNetwork(network.id).find(
+      (item) => !isNativeToken(item) && item.address === getAddress(address),
+    );
+    const recipient = query.get('address');
+    if (rest.length !== 1 || rest[0] !== 'transfer' || !token || !recipient ||
+        !isAddress(recipient) || query.has('value') || query.has('amount')) {
+      throw new UnreadablePaymentCodeError('This contract call is not a supported token transfer.');
+    }
+    const amount = readAtomicValue(query.get('uint256'), token.decimals);
+    if (query.has('uint256') && amount === null) {
+      throw new UnreadablePaymentCodeError('Invalid token amount in payment code.');
+    }
+    return { chain: 'evm', address: getAddress(recipient), tokenSymbol: token.symbol, amount, chainId };
+  }
+  if (query.has('address') || query.has('uint256')) {
+    throw new UnreadablePaymentCodeError('This payment code is missing its token transfer instruction.');
+  }
+
   return {
     chain: 'evm',
+    tokenSymbol: null,
     address: getAddress(address),
     // `value` is the spec's field and is in wei. `amount`, in whole coins, is
     // not in EIP-681 but some wallets emit it; it is read only as a fallback.
     amount: query.has('value')
-      ? readWeiValue(query.get('value'))
+      ? readAtomicValue(query.get('value'), NATIVE_DECIMALS)
       : readAmount(query.get('amount')),
     chainId,
   };
@@ -168,14 +200,18 @@ function parseBip21(body: string): PaymentRequest {
   const address = normalizeBitcoinAddress(queryStart === -1 ? body : body.slice(0, queryStart));
   const query = parseQuery(queryStart === -1 ? '' : body.slice(queryStart));
 
-  if (!BITCOIN_ADDRESS.test(address)) {
-    throw new UnreadablePaymentCodeError('That code does not contain a valid Bitcoin address.');
+  if (!isBitcoinAddress(address)) {
+    throw new UnreadablePaymentCodeError('That code does not contain a valid Bitcoin address for mainnet.');
   }
 
+  const amount = readAmount(query.get('amount'));
+  if (query.has('amount') && (amount === null || (amount.split('.')[1]?.length ?? 0) > 8)) {
+    throw new UnreadablePaymentCodeError('Invalid Bitcoin amount in payment code.');
+  }
   return {
     chain: 'bitcoin',
     address,
-    amount: readAmount(query.get('amount')),
+    amount,
     chainId: null,
   };
 }

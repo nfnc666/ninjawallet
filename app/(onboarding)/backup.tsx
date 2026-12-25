@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { copySecret } from '@/wallet/secretClipboard';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { getDraftPhrase } from '@/wallet/onboardingDraft';
@@ -24,6 +24,15 @@ export default function BackupPhrase() {
   const words = useMemo(() => phrase?.split(' ') ?? [], [phrase]);
   const [revealed, setRevealed] = useState(false);
   useSecretOnScreen(revealed);
+  useFocusEffect(useCallback(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setRevealed(false);
+    });
+    return () => {
+      subscription.remove();
+      setRevealed(false);
+    };
+  }, []));
 
   useEffect(() => {
     // Deep-linked straight here, or the draft was cleared — start over rather
@@ -43,7 +52,7 @@ export default function BackupPhrase() {
           text: 'Copy anyway',
           style: 'destructive',
           onPress: () => {
-            copySecret(phrase).catch(() => undefined);
+            copySecret(phrase).catch(() => Alert.alert('Could not copy', 'Write the words down on paper instead.'));
           },
         },
       ],
@@ -55,16 +64,16 @@ export default function BackupPhrase() {
       <ScreenHeader title="Recovery phrase" />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <Text style={styles.headline}>Write these 12 words down</Text>
+        <Text style={styles.headline}>Write these {words.length} words down</Text>
         <Text style={styles.subhead}>
           In order, on paper. Afterwards it is only shown again on this device, behind your passcode.
         </Text>
 
         <View style={styles.grid}>
           {words.map((word, index) => (
-            <View key={`${index}-${word}`} style={styles.wordChip}>
+            <View key={index} style={styles.wordChip}>
               <Text style={styles.wordIndex}>{index + 1}</Text>
-              <Text style={styles.word}>{revealed ? word : '••••••'}</Text>
+              <Text style={styles.word} numberOfLines={1} adjustsFontSizeToFit>{revealed ? word : '••••••'}</Text>
             </View>
           ))}
         </View>
@@ -138,6 +147,7 @@ const styles = StyleSheet.create({
   },
   word: {
     ...typography.body,
+    flexShrink: 1,
     color: colors.text,
   },
   warning: {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Animated, Dimensions, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, CoinIcon, NinjaLogo } from '@/components';
@@ -16,10 +16,8 @@ const { width } = Dimensions.get('window');
  * marks orbiting the logo, headline and two stacked pill buttons.
  */
 export default function Welcome() {
-  const handleCreate = () => {
-    clearDraftPhrase();
-    router.push('/(onboarding)/create');
-  };
+  // Returning here abandons either setup flow, including a hardware back.
+  useFocusEffect(clearDraftPhrase);
 
   return (
     <View style={styles.root}>
@@ -40,14 +38,14 @@ export default function Welcome() {
         </View>
 
         <Rise delay={150} style={styles.copy}>
-          <Text style={styles.headline}>Easy and{'\n'}Secured to use</Text>
-          <Text style={styles.subhead}>Your keys never leave this device</Text>
+          <Text style={styles.headline}>Your wallet,{'\n'}your keys</Text>
+          <Text style={styles.subhead}>Create a wallet or restore one with your recovery phrase.</Text>
         </Rise>
 
         <Rise delay={280} style={styles.actions}>
-          <Button label="Create a new wallet" variant="light" onPress={handleCreate} />
+          <Button label="Create a new wallet" variant="light" onPress={() => router.push('/(onboarding)/create')} />
           <Button
-            label="Already have a wallet?"
+            label="Restore a wallet"
             variant="glass"
             onPress={() => router.push('/(onboarding)/restore')}
           />

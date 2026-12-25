@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Button, ScreenBackground, ScreenHeader } from '@/components';
 import { pickVerificationIndices } from '@/wallet/mnemonic';
-import { getDraftPhrase } from '@/wallet/onboardingDraft';
+import { getDraftPhrase, setDraftPhrase } from '@/wallet/onboardingDraft';
+import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 import { colors, radius, spacing, typography } from '@/theme';
 
 /**
@@ -22,6 +23,9 @@ export default function VerifyPhrase() {
   const [indices, setIndices] = useState<number[]>([]);
   const [step, setStep] = useState(0);
   const [wrongPick, setWrongPick] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useSecretOnScreen(phrase !== null);
 
   useEffect(() => {
     if (phrase === null) {
@@ -29,13 +33,14 @@ export default function VerifyPhrase() {
       return;
     }
     let cancelled = false;
-    pickVerificationIndices(words.length, 3).then((picked) => {
-      if (!cancelled) setIndices(picked);
-    });
+    pickVerificationIndices(words.length, 3).then(
+      (picked) => { if (!cancelled) setIndices(picked); },
+      () => { if (!cancelled) setFailed(true); },
+    );
     return () => {
       cancelled = true;
     };
-  }, [phrase, words.length]);
+  }, [phrase, words.length, attempt]);
 
   const targetIndex = indices[step];
   const options = useMemo(
@@ -43,7 +48,23 @@ export default function VerifyPhrase() {
     [words, targetIndex],
   );
 
-  if (phrase === null || targetIndex === undefined) return null;
+  if (phrase === null) return null;
+  if (targetIndex === undefined) {
+    return (
+      <ScreenBackground>
+        <ScreenHeader title="Check your backup" />
+        {failed ? (
+          <View style={styles.body}>
+            <Text style={styles.error}>Could not start the backup check.</Text>
+            <Button label="Try again" onPress={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }} />
+          </View>
+        ) : <ActivityIndicator accessibilityLabel="Preparing backup check" color={colors.text} />}
+      </ScreenBackground>
+    );
+  }
 
   const handlePick = (word: string) => {
     if (word !== words[targetIndex]) {
@@ -52,6 +73,7 @@ export default function VerifyPhrase() {
     }
     setWrongPick(null);
     if (step + 1 >= indices.length) {
+      setDraftPhrase(phrase, 'verified');
       router.push('/(onboarding)/passcode');
     } else {
       setStep(step + 1);
@@ -62,7 +84,7 @@ export default function VerifyPhrase() {
     <ScreenBackground>
       <ScreenHeader title={`Check ${step + 1} of ${indices.length}`} />
 
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.headline}>Which word is number {targetIndex + 1}?</Text>
         <Text style={styles.subhead}>Pick it from your written copy.</Text>
 
@@ -73,6 +95,7 @@ export default function VerifyPhrase() {
               <Pressable
                 key={word}
                 accessibilityRole="button"
+                accessibilityLabel={word}
                 onPress={() => handlePick(word)}
                 style={({ pressed }) => [
                   styles.option,
@@ -89,13 +112,13 @@ export default function VerifyPhrase() {
         {wrongPick !== null ? (
           <Text style={styles.error}>That is not word {targetIndex + 1}. Check your paper copy.</Text>
         ) : null}
-      </View>
+      </ScrollView>
 
       <View style={styles.actions}>
         <Button
           label="Show the phrase again"
           variant="ghost"
-          onPress={() => router.replace('/(onboarding)/backup')}
+          onPress={() => router.back()}
         />
       </View>
     </ScreenBackground>
@@ -111,19 +134,20 @@ function buildOptions(words: string[], targetIndex: number): string[] {
   const correct = words[targetIndex];
   if (correct === undefined) return [];
 
-  const decoys = words.filter((word, index) => index !== targetIndex && word !== correct);
-  const picked = new Set<string>();
-  while (picked.size < Math.min(3, decoys.length)) {
-    const candidate = decoys[Math.floor(Math.random() * decoys.length)];
-    if (candidate !== undefined) picked.add(candidate);
+  // Repeated words are valid. Draw without replacement so a small set of
+  // distinct words can never leave the quiz waiting for a fourth option.
+  const pool = [...new Set(words.filter((word) => word !== correct))];
+  const options: string[] = [];
+  while (pool.length > 0 && options.length < 3) {
+    options.push(...pool.splice(Math.floor(Math.random() * pool.length), 1));
   }
-
-  return [correct, ...picked].sort(() => Math.random() - 0.5);
+  options.splice(Math.floor(Math.random() * (options.length + 1)), 0, correct);
+  return options;
 }
 
 const styles = StyleSheet.create({
   body: {
-    flex: 1,
+    paddingBottom: spacing.lg,
     gap: spacing.lg,
   },
   headline: {

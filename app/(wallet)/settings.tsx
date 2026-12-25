@@ -1,70 +1,18 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
-import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
+import { ScreenBackground, ScreenHeader } from '@/components';
 import { shortenAddress } from '@/wallet/chain';
 import { findCurrency } from '@/wallet/currency';
-import {
-  LockedOutError,
-  unlockWallet,
-  WalletWipedError,
-  WrongPasscodeError,
-} from '@/wallet/keystore';
+import { EraseWalletButton } from '@/security/EraseWalletButton';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
-import { useSecretOnScreen } from '@/security/useSecretOnScreen';
 
 /** figma 249:3595 ("setting") — grouped rows on the dark surface. */
 export default function Settings() {
-  const { network, addresses, currency, lock, forgetWallet, walletWiped } = useWallet();
-  const [revealPasscode, setRevealPasscode] = useState('');
-  const [revealedPhrase, setRevealedPhrase] = useState<string | null>(null);
-  useSecretOnScreen(revealedPhrase !== null);
-  const [revealError, setRevealError] = useState<string | null>(null);
-  const [revealOpen, setRevealOpen] = useState(false);
-
-  const handleReveal = async () => {
-    setRevealError(null);
-    try {
-      const { phrase } = await unlockWallet(revealPasscode);
-      setRevealedPhrase(phrase);
-      setRevealPasscode('');
-    } catch (caught) {
-      if (caught instanceof WalletWipedError) {
-        // The tenth wrong passcode, with auto-erase on: the wallet is gone.
-        walletWiped();
-        router.replace('/(onboarding)/welcome');
-        return;
-      }
-      setRevealError(
-        caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
-          : caught instanceof LockedOutError
-            ? 'Too many wrong passcodes. Try again later.'
-            : 'Could not read the wallet.',
-      );
-    }
-  };
-
-  const handleErase = () => {
-    Alert.alert(
-      'Erase this wallet?',
-      'The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Erase',
-          style: 'destructive',
-          onPress: async () => {
-            await forgetWallet();
-            router.replace('/(onboarding)/welcome');
-          },
-        },
-      ],
-    );
-  };
+  const { network, addresses, currency, lock } = useWallet();
 
   return (
     <ScreenBackground>
@@ -112,71 +60,14 @@ export default function Settings() {
           >
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Security</Text>
-              <Text style={styles.rowSubtitle}>Backup, passcode and lock</Text>
+              <Text style={styles.rowSubtitle}>Recovery phrase, biometrics and auto-erase</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
 
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => {
-              setRevealOpen((open) => !open);
-              setRevealedPhrase(null);
-              setRevealError(null);
-            }}
-            accessibilityRole="button"
-          >
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Show recovery phrase</Text>
-              <Text style={styles.rowSubtitle}>Requires your passcode</Text>
-            </View>
-            <Ionicons
-              name={revealOpen ? 'chevron-up' : 'chevron-down'}
-              size={20}
-              color={colors.textMuted}
-            />
-          </Pressable>
-
-          {revealOpen ? (
-            <Card style={styles.reveal}>
-              {revealedPhrase === null ? (
-                <>
-                  <TextField
-                    value={revealPasscode}
-                    onChangeText={setRevealPasscode}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    placeholder="Passcode"
-                    icon="lock-closed-outline"
-                    error={revealError ?? undefined}
-                  />
-                  <Button
-                    label="Reveal"
-                    variant="ghost"
-                    disabled={revealPasscode.length === 0}
-                    onPress={handleReveal}
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.phrase} selectable>
-                    {revealedPhrase}
-                  </Text>
-                  <Text style={styles.phraseWarning}>
-                    Anyone who sees this owns your funds. Close this screen when you are done.
-                  </Text>
-                  <Button label="Hide" variant="ghost" onPress={() => setRevealedPhrase(null)} />
-                </>
-              )}
-            </Card>
-          ) : null}
-
-          <Pressable
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => {
-              lock();
-              router.replace('/(onboarding)/unlock');
-            }}
+            onPress={lock}
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
@@ -219,7 +110,7 @@ export default function Settings() {
           >
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Privacy</Text>
-              <Text style={styles.rowSubtitle}>Nothing is collected about you</Text>
+              <Text style={styles.rowSubtitle}>How Ninja Wallet uses your data</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
@@ -241,7 +132,7 @@ export default function Settings() {
           </Pressable>
         </Section>
 
-        <Button label="Erase wallet from this device" variant="danger" onPress={handleErase} />
+        <EraseWalletButton />
 
         <Text style={styles.disclaimer}>
           Ninja Wallet is unaudited software. Keys are generated and stored only on this device;
@@ -311,19 +202,6 @@ const styles = StyleSheet.create({
   rowSubtitle: {
     ...typography.caption,
     color: colors.textMuted,
-  },
-  reveal: {
-    gap: spacing.lg,
-    padding: spacing.lg,
-  },
-  phrase: {
-    ...typography.body,
-    color: colors.text,
-    lineHeight: 26,
-  },
-  phraseWarning: {
-    ...typography.caption,
-    color: colors.warning,
   },
   disclaimer: {
     ...typography.caption,

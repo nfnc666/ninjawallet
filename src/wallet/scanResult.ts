@@ -11,20 +11,32 @@ import type { PaymentRequest } from './paymentUri';
  * Read once and cleared, so a stale scan can never be applied to a later send.
  */
 let pending: PaymentRequest | null = null;
+let pendingKey: string | null = null;
+let expiry: ReturnType<typeof setTimeout> | null = null;
+
+function beginHandoff(): void {
+  clearScannedPayment();
+  // Navigation may be interrupted before the originating screen regains focus.
+  expiry = setTimeout(clearScannedPayment, 30_000);
+}
 
 export function setScannedPayment(request: PaymentRequest): void {
+  beginHandoff();
   pending = request;
 }
 
 /** Returns the pending scan and clears it. */
 export function takeScannedPayment(): PaymentRequest | null {
   const value = pending;
-  pending = null;
+  clearScannedPayment();
   return value;
 }
 
 export function clearScannedPayment(): void {
+  if (expiry !== null) clearTimeout(expiry);
+  expiry = null;
   pending = null;
+  pendingKey = null;
 }
 
 /**
@@ -32,14 +44,13 @@ export function clearScannedPayment(): void {
  * requests so a key can never land in a send form's address field, and read
  * once: whoever takes it is the only holder.
  */
-let pendingKey: string | null = null;
-
 export function setScannedKey(key: string): void {
+  beginHandoff();
   pendingKey = key;
 }
 
 export function takeScannedKey(): string | null {
   const value = pendingKey;
-  pendingKey = null;
+  clearScannedPayment();
   return value;
 }

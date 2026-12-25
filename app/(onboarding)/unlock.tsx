@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
@@ -13,6 +13,7 @@ import {
 } from '@/wallet/keystore';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing } from '@/theme';
+import { EraseWalletButton } from '@/security/EraseWalletButton';
 import { hapticError } from '@/motion/haptics';
 
 /**
@@ -20,20 +21,15 @@ import { hapticError } from '@/motion/haptics';
  * sign into, so the same layout unlocks the local keystore instead.
  */
 export default function Unlock() {
-  const { unlock, unlockWithFace, faceUnlock, forgetWallet } = useWallet();
+  const { unlock, unlockWithFace, faceUnlock } = useWallet();
+  const inProgress = useRef(false);
+  const [checking, setChecking] = useState(true);
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rejections, setRejections] = useState(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-
-  // The wait outlives the app: it is read from the keychain on every visit.
-  useEffect(() => {
-    readLockout()
-      .then(setLockedUntil)
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     if (lockedUntil === null) return;
@@ -47,95 +43,68 @@ export default function Unlock() {
 
   const waiting = lockedUntil !== null && lockedUntil > now;
 
-  const handleFace = useCallback(async () => {
+  const attempt = useCallback(async (check: () => Promise<void>, biometric: boolean) => {
+    // Both the system keyboard and the button can submit before a render.
+    if (inProgress.current) return;
+    inProgress.current = true;
     setBusy(true);
     setError(null);
     try {
-      await unlockWithFace();
-      router.replace('/(wallet)');
-    } catch {
-      // Cancelled or failed: nothing is wrong, the passcode field is right there.
-      setBusy(false);
-    }
-  }, [unlockWithFace]);
-
-  // Ask for the face once, on arrival — as the lock screen of the phone does.
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!faceUnlock || asked.current) return;
-    asked.current = true;
-    readLockout()
-      .then((until) => {
-        if (until === null) return handleFace();
-      })
-      .catch(() => undefined);
-  }, [faceUnlock, handleFace]);
-
-  const handleUnlock = async () => {
-    if (waiting || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await unlock(passcode);
+      await check();
       router.replace('/(wallet)');
     } catch (caught) {
       if (caught instanceof WalletWipedError) {
-        // The tenth wrong passcode, with the owner's own setting on.
         Alert.alert(
           'Wallet erased',
-          'Too many wrong passcodes. This device no longer holds the wallet; it can be ' +
-            'restored with its recovery phrase.',
+          'Too many wrong passcodes. Restore this wallet with your recovery phrase.',
         );
         router.replace('/(onboarding)/welcome');
         return;
       }
-      setRejections((count) => count + 1);
-      hapticError();
       setNow(Date.now());
-      if (caught instanceof LockedOutError) setLockedUntil(caught.until);
-      if (caught instanceof WrongPasscodeError) {
+      if (caught instanceof LockedOutError) {
+        setLockedUntil(caught.until);
+      } else if (caught instanceof WrongPasscodeError) {
+        setRejections((count) => count + 1);
+        setPasscode('');
+        hapticError();
         setLockedUntil(await readLockout().catch(() => null));
+        setError(caught.message);
+      } else if (biometric) {
+        setError('Enter your passcode to unlock.');
+      } else {
+        setError(caught instanceof Error ? caught.message : 'Could not unlock the wallet.');
       }
-      setError(
-        caught instanceof LockedOutError
-          ? null
-          : caught instanceof WrongPasscodeError
-            ? caught.attemptsLeft === null
-              ? 'Wrong passcode.'
-              : `Wrong passcode. ${caught.attemptsLeft} ${
-                  caught.attemptsLeft === 1 ? 'attempt' : 'attempts'
-                } left before this wallet is erased.`
-            : caught instanceof Error
-              ? caught.message
-              : 'Could not unlock the wallet.',
-      );
+      inProgress.current = false;
       setBusy(false);
     }
-  };
+  }, []);
 
-  const handleForget = () => {
-    Alert.alert(
-      'Erase this wallet?',
-      'The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Erase',
-          style: 'destructive',
-          onPress: async () => {
-            await forgetWallet();
-            router.replace('/(onboarding)/welcome');
-          },
-        },
-      ],
-    );
+  // Check the persisted wait once before prompting for a face or accepting input.
+  useEffect(() => {
+    let cancelled = false;
+    readLockout().then((until) => {
+      if (cancelled) return;
+      setLockedUntil(until);
+      setChecking(false);
+      if (faceUnlock && until === null) void attempt(unlockWithFace, true);
+    }).catch(() => {
+      if (!cancelled) setChecking(false);
+    });
+    return () => { cancelled = true; };
+  }, [attempt, faceUnlock, unlockWithFace]);
+
+  const handleUnlock = () => {
+    if (checking || waiting || busy || !passcode) return;
+    return attempt(() => unlock(passcode), false);
   };
 
   return (
     <ScreenBackground glow>
-      <KeyboardAvoidingView
-        style={styles.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <ScrollView
+        contentContainerStyle={styles.body}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
       >
         <Pop style={styles.brand}>
           <NinjaWordmark width={230} />
@@ -147,6 +116,7 @@ export default function Unlock() {
               label="Passcode"
               icon="lock-closed-outline"
               value={passcode}
+              editable={!busy}
               onChangeText={(text) => {
                 setPasscode(text);
                 setError(null);
@@ -161,7 +131,7 @@ export default function Unlock() {
               returnKeyType="go"
               error={
                 waiting
-                  ? `Too many wrong passcodes. Try again in ${formatWait(lockedUntil - now)}.`
+                  ? `${error ?? 'Too many wrong passcodes.'} Try again in ${formatWait(lockedUntil - now)}.`
                   : (error ?? undefined)
               }
             />
@@ -170,24 +140,21 @@ export default function Unlock() {
           <Button
             label="Unlock"
             loading={busy}
-            disabled={passcode.length === 0 || waiting}
+            disabled={passcode.length === 0 || waiting || checking}
             onPress={handleUnlock}
           />
           {faceUnlock ? (
             <Button
-              label="Unlock with Face ID"
+              label={Platform.OS === 'android' ? 'Unlock with biometrics' : 'Unlock with Face ID'}
               variant="ghost"
-              disabled={busy || waiting}
+              disabled={busy || waiting || checking}
               leading={<Ionicons name="scan-outline" size={20} color={colors.text} />}
-              onPress={handleFace}
+              onPress={() => attempt(unlockWithFace, true)}
             />
           ) : null}
         </Rise>
-      </KeyboardAvoidingView>
-
-      <View style={styles.footer}>
-        <Button label="Erase and start over" variant="danger" onPress={handleForget} />
-      </View>
+        <EraseWalletButton locked disabled={busy || checking} />
+      </ScrollView>
     </ScreenBackground>
   );
 }
@@ -200,7 +167,8 @@ function formatWait(ms: number): string {
 
 const styles = StyleSheet.create({
   body: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: spacing.xl,
     justifyContent: 'center',
     gap: spacing.xl,
   },
@@ -211,8 +179,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.lg,
     marginBottom: spacing.xl,
-  },
-  footer: {
-    paddingBottom: spacing.xl,
   },
 });

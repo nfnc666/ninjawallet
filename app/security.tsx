@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/components';
 import {
@@ -38,6 +38,11 @@ export default function Security() {
   const [facePasscode, setFacePasscode] = useState('');
   const [faceError, setFaceError] = useState<string | null>(null);
   const [faceBusy, setFaceBusy] = useState(false);
+  const [wipeBusy, setWipeBusy] = useState(false);
+  const [revealBusy, setRevealBusy] = useState(false);
+  const revealing = useRef(false);
+  const revealVersion = useRef(0);
+  const busy = faceBusy || wipeBusy || revealBusy;
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsEnrolled, setBiometricsEnrolled] = useState(false);
   const [revealOpen, setRevealOpen] = useState(false);
@@ -56,11 +61,39 @@ export default function Security() {
       if (cancelled) return;
       setBiometricsAvailable(hardware);
       setBiometricsEnrolled(enrolled);
-    })();
+    })().catch(() => {
+      if (!cancelled) setBiometricsAvailable(false);
+    });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // A pending passcode check can outlive the card or the screen. Dropping
+  // late results keeps the words hidden until the owner asks again.
+  const clearBackup = useCallback(() => {
+    revealVersion.current++;
+    setPasscode('');
+    setPhrase(null);
+    setError(null);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    const reset = () => {
+      clearBackup();
+      setRevealOpen(false);
+      setFacePasscode('');
+      setFaceAsking(false);
+      setFaceError(null);
+    };
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') reset();
+    });
+    return () => {
+      subscription.remove();
+      reset();
+    };
+  }, [clearBackup]));
 
   /** A tenth wrong passcode on this screen erases the wallet like anywhere else. */
   const wiped = (caught: unknown): boolean => {
@@ -75,24 +108,33 @@ export default function Security() {
     return true;
   };
 
+  const saveWipe = async (enabled: boolean) => {
+    setWipeBusy(true);
+    try {
+      await setAutoWipe(enabled);
+    } catch {
+      Alert.alert('Could not change auto-erase', 'Check your settings and try again.');
+    } finally {
+      setWipeBusy(false);
+    }
+  };
+
   const toggleAutoWipe = (next: boolean) => {
     if (!next) {
-      setAutoWipe(false).catch(() => undefined);
+      void saveWipe(false);
       return;
     }
     Alert.alert(
       'Erase after 10 wrong passcodes?',
       'After ten wrong passcodes in a row, the wallet is erased from this device. Your funds ' +
-        'stay on the blockchain, but without your 12-word recovery phrase nobody can get back ' +
+        'stay on the blockchain, but without your recovery phrase nobody can get back ' +
         'to them. Only turn this on if the phrase is written down and safe.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Turn on',
           style: 'destructive',
-          onPress: () => {
-            setAutoWipe(true).catch(() => undefined);
-          },
+          onPress: () => { void saveWipe(true); },
         },
       ],
     );
@@ -111,10 +153,19 @@ export default function Security() {
     }
     setFaceAsking(false);
     setFacePasscode('');
-    await setFaceUnlock(false).catch(() => undefined);
+    if (!faceOn) return;
+    setFaceBusy(true);
+    try {
+      await setFaceUnlock(false);
+    } catch {
+      Alert.alert('Could not turn off biometric unlock', 'Check your settings and try again.');
+    } finally {
+      setFaceBusy(false);
+    }
   };
 
   const confirmFace = async () => {
+    if (busy || !facePasscode) return;
     setFaceBusy(true);
     setFaceError(null);
     try {
@@ -123,13 +174,13 @@ export default function Security() {
         setFaceAsking(false);
         setFacePasscode('');
       } else {
-        setFaceError('This device would not store it behind Face ID. It stays off.');
+        setFaceError('This device could not enable biometric unlock. It stays off.');
       }
     } catch (caught) {
       if (wiped(caught)) return;
       setFaceError(
         caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
+          ? caught.message
           : caught instanceof LockedOutError
             ? 'Too many wrong passcodes. Try again later.'
             : 'Could not turn it on.',
@@ -140,20 +191,27 @@ export default function Security() {
   };
 
   const reveal = async () => {
+    if (busy || revealing.current || !passcode) return;
+    revealing.current = true;
+    const version = revealVersion.current;
+    setRevealBusy(true);
     setError(null);
+    setPasscode('');
     try {
       const { phrase: recovered } = await unlockWallet(passcode);
-      setPhrase(recovered);
-      setPasscode('');
+      if (version === revealVersion.current) setPhrase(recovered);
     } catch (caught) {
-      if (wiped(caught)) return;
+      if (wiped(caught) || version !== revealVersion.current) return;
       setError(
         caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
+          ? caught.message
           : caught instanceof LockedOutError
             ? 'Too many wrong passcodes. Try again later.'
             : 'Could not read the wallet.',
       );
+    } finally {
+      revealing.current = false;
+      setRevealBusy(false);
     }
   };
 
@@ -161,13 +219,19 @@ export default function Security() {
     <ScreenBackground>
       <ScreenHeader title="Security" />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.body}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Recovery phrase"
+          accessibilityState={{ expanded: revealOpen }}
           onPress={() => {
             setRevealOpen((value) => !value);
-            setPhrase(null);
-            setError(null);
+            clearBackup();
           }}
         >
           <LinearGradient
@@ -178,7 +242,7 @@ export default function Security() {
           >
             <View style={styles.backupHead}>
               <Ionicons name="shield-checkmark-outline" size={22} color={colors.text} />
-              <Text style={styles.backupTitle}>Backup</Text>
+              <Text style={styles.backupTitle}>Recovery phrase</Text>
               <Ionicons
                 name={revealOpen ? 'chevron-up' : 'chevron-forward'}
                 size={20}
@@ -186,7 +250,7 @@ export default function Security() {
               />
             </View>
             <Text style={styles.backupBody}>
-              Your 12 words are the only way back in. Nobody can restore them for you.
+              Enter your passcode to see your recovery words. Keep a copy on paper in a safe place.
             </Text>
           </LinearGradient>
         </Pressable>
@@ -197,6 +261,8 @@ export default function Security() {
               <>
                 <TextField
                   value={passcode}
+                  accessibilityLabel="Passcode to show recovery phrase"
+                  editable={!revealBusy}
                   onChangeText={setPasscode}
                   secureTextEntry
                   autoCapitalize="none"
@@ -207,13 +273,14 @@ export default function Security() {
                 <Button
                   label="Show phrase"
                   variant="ghost"
-                  disabled={passcode.length === 0}
+                  loading={revealBusy}
+                  disabled={busy || passcode.length === 0}
                   onPress={reveal}
                 />
               </>
             ) : (
               <>
-                <Text style={styles.phrase} selectable>
+                <Text style={styles.phrase}>
                   {phrase}
                 </Text>
                 <Text style={styles.phraseWarning}>
@@ -239,14 +306,16 @@ export default function Security() {
             <Switch
               accessibilityLabel="Unlock with Face ID or fingerprint"
               value={faceOn || faceAsking}
-              disabled={!canUseFace || faceBusy}
+              disabled={busy || (!canUseFace && !faceOn && !faceAsking)}
               onValueChange={toggleFace}
               trackColor={{ true: colors.gradient[0], false: colors.surfacePressed }}
               thumbColor={colors.text}
             />
           </View>
           <Text style={styles.rowBody}>
-            {!canUseFace
+            {faceOn && !canUseFace
+              ? 'Biometrics unavailable. Use your passcode or turn off biometric unlock.'
+              : !canUseFace
               ? 'Not set up on this device. Add it in the system settings first.'
               : faceOn
                 ? 'On. Unlocks the wallet without typing; your passcode still works.'
@@ -256,6 +325,8 @@ export default function Security() {
             <View style={styles.faceForm}>
               <TextField
                 value={facePasscode}
+                accessibilityLabel="Passcode to enable biometric unlock"
+                editable={!busy}
                 onChangeText={(text) => {
                   setFacePasscode(text);
                   setFaceError(null);
@@ -269,7 +340,7 @@ export default function Security() {
               <Button
                 label="Turn on"
                 loading={faceBusy}
-                disabled={facePasscode.length === 0}
+                disabled={busy || facePasscode.length === 0}
                 onPress={confirmFace}
               />
             </View>
@@ -283,6 +354,7 @@ export default function Security() {
             <Switch
               accessibilityLabel="Erase the wallet after 10 wrong passcodes"
               value={autoWipe}
+              disabled={busy}
               onValueChange={toggleAutoWipe}
               trackColor={{ true: colors.negative, false: colors.surfacePressed }}
               thumbColor={colors.text}
@@ -298,7 +370,7 @@ export default function Security() {
         <FactRow
           icon="git-branch"
           title="Legacy Bitcoin address"
-          body="Not used. Your address is native SegWit (bc1…), which every wallet accepts."
+          body="This wallet uses a native SegWit address starting with bc1."
           state="off"
         />
 
@@ -312,12 +384,7 @@ export default function Security() {
         <Button
           label="Lock now"
           variant="ghost"
-          onPress={() => {
-            // Lock first: showing the unlock screen over a wallet that is
-            // still unlocked locks nothing — the phrase stayed in memory.
-            lock();
-            router.replace('/(onboarding)/unlock');
-          }}
+          onPress={lock}
         />
       </ScrollView>
     </ScreenBackground>

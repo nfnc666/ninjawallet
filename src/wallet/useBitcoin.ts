@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { fetchBitcoinBalance, fetchBitcoinHistory, type BitcoinBalance } from './bitcoin';
+import { useBitcoinService } from './bitcoinService';
 import type { HistoryEntry } from './history';
 
 export interface BitcoinAccountState {
@@ -35,7 +36,8 @@ export function useBitcoin(address: string | null, withHistory = false): Bitcoin
   const [refreshing, setRefreshing] = useState(false);
   const [nonce, setNonce] = useState(0);
 
-  const key = address === null ? null : `${address}|${withHistory ? 'history' : 'balance'}`;
+  const service = useBitcoinService();
+  const key = address === null ? null : `${service}|${address}|${withHistory ? 'history' : 'balance'}`;
 
   const refresh = useCallback(() => {
     setRefreshing(true);

@@ -1,15 +1,32 @@
+import { isAddress, ZeroAddress } from 'ethers';
+
 import type { NetworkConfig } from './networks';
 
 /**
  * Fiat on- and off-ramp handoff.
  *
- * Buying and selling with a card means KYC, custody of fiat, and a money
- * transmitter licence — none of which a self-custody wallet does itself. What
- * this build does is hand off to a regulated provider with the destination
- * address filled in, which is what wallets that do not run their own ramp all
- * do. Nothing here touches your keys.
+ * Transak's embedded widget requires a signed, single-use backend session.
+ * This app has no backend, so open the public buy/sell page without putting
+ * the wallet address or amount in a URL. Custom HTTPS providers can still
+ * support the wallet's original prefill parameters.
+ * https://docs.transak.com/guides/migration-to-api-based-transak-widget-url
  */
-const ONRAMP_URL = process.env.EXPO_PUBLIC_ONRAMP_URL ?? 'https://global.transak.com';
+const ONRAMP_URL = process.env.EXPO_PUBLIC_ONRAMP_URL ?? 'https://transak.com';
+
+export function rampProvider(baseUrl = ONRAMP_URL) {
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'https:' || !url.host || url.username || url.password || url.search || url.hash) {
+      return null;
+    }
+    if (url.hostname === 'transak.com' || url.hostname.endsWith('.transak.com')) {
+      return { host: 'transak.com', prefill: false };
+    }
+    return { host: url.host, prefill: true };
+  } catch {
+    return null;
+  }
+}
 
 export type RampSide = 'buy' | 'sell';
 
@@ -19,14 +36,15 @@ export interface RampAvailability {
 }
 
 /** Ramps only serve real networks; a testnet has nothing to buy. */
-export function rampAvailability(network: NetworkConfig): RampAvailability {
+export function rampAvailability(network: NetworkConfig, baseUrl = ONRAMP_URL): RampAvailability {
   if (!network.isMainnet) {
     return {
       available: false,
-      reason:
-        `${network.name} coins are free from a faucet and have no market, so there is nothing ` +
-        'to buy or sell. Pick a real network under Settings › Network.',
+      reason: `${network.name} uses free test coins. Open Network to find the faucet.`,
     };
+  }
+  if (!network.rampNetwork || !rampProvider(baseUrl)) {
+    return { available: false, reason: `Buying and selling are unavailable on ${network.name}.` };
   }
   return { available: true };
 }
@@ -34,8 +52,7 @@ export function rampAvailability(network: NetworkConfig): RampAvailability {
 /**
  * Builds the provider URL for a ramp session.
  *
- * The address is passed so funds land in this wallet rather than being pasted
- * by hand — a mistyped address at this step is unrecoverable.
+ * A prefill is only sent to a configured compatible provider.
  */
 export function buildRampUrl(params: {
   side: RampSide;
@@ -46,28 +63,43 @@ export function buildRampUrl(params: {
    * What the user typed: fiat to spend when buying, coins to sell when
    * selling. Only a starting value — the provider shows and charges its own.
    */
-  amount?: number | null;
-}): string {
+  amount?: string | number | null;
+}, baseUrl = ONRAMP_URL): string {
   const { side, network, address, fiatCurrency = 'EUR', amount = null } = params;
+  const provider = rampProvider(baseUrl);
+  if (!network.isMainnet || !network.rampNetwork || !provider) {
+    throw new Error('Provider unavailable for this network.');
+  }
+  if (!isAddress(address) || address === ZeroAddress) throw new Error('Invalid wallet address.');
+  const decimal = amount === null ? null : plainDecimal(amount);
+
+  if (!provider.prefill) {
+    return `https://transak.com/${side}/${network.currencySymbol.toLowerCase()}`;
+  }
 
   const query = new URLSearchParams({
     productsAvailed: side === 'buy' ? 'BUY' : 'SELL',
     cryptoCurrencyCode: network.currencySymbol,
-    network: network.rampNetwork ?? 'ethereum',
+    network: network.rampNetwork,
     walletAddress: address,
     fiatCurrency,
     disableWalletAddressForm: 'true',
   });
-  if (amount !== null && amount > 0) {
-    query.set(side === 'buy' ? 'fiatAmount' : 'cryptoAmount', plainDecimal(amount));
+  if (decimal !== null) {
+    query.set(side === 'buy' ? 'fiatAmount' : 'cryptoAmount', decimal);
   }
-
-  return `${ONRAMP_URL}/?${query}`;
+  const url = new URL(baseUrl);
+  url.search = query.toString();
+  return url.toString();
 }
 
-/** 1e-7 → "0.0000001": providers read plain decimals, not exponents. */
-function plainDecimal(value: number): string {
-  return value.toFixed(18).replace(/0+$/, '').replace(/\.$/, '');
+/** Preserve typed decimals exactly, including comma input and small amounts. */
+function plainDecimal(value: number | string): string {
+  const text = typeof value === 'number' && value > 0 && value < 1e-6
+    ? value.toFixed(18).replace(/0+$/, '')
+    : String(value).trim().replace(',', '.');
+  if (parseRampAmount(text) === null) throw new Error('Invalid amount.');
+  return text.replace(/^\./, '0.').replace(/\.$/, '');
 }
 
 /** Longest amount accepted, in characters: far past any real purchase. */
@@ -94,5 +126,6 @@ export function rampEstimate(side: RampSide, amount: number, price: number): num
   if (!(amount > 0) || !(price > 0) || !Number.isFinite(amount) || !Number.isFinite(price)) {
     return null;
   }
-  return side === 'buy' ? amount / price : amount * price;
+  const result = side === 'buy' ? amount / price : amount * price;
+  return Number.isFinite(result) && result > 0 ? result : null;
 }

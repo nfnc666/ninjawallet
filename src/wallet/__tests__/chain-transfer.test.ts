@@ -23,6 +23,10 @@ jest.mock('ethers', () => {
   const actual = jest.requireActual('ethers');
 
   class FakeProvider {
+    async send(method: string) {
+      if (method !== 'eth_chainId') throw new Error('Unexpected RPC method');
+      return '0x' + mockNode.chainId.toString(16);
+    }
     async getNetwork() {
       return actual.Network.from(mockNode.chainId);
     }
@@ -66,6 +70,19 @@ beforeEach(() => {
 });
 
 describe('quoteTransfer', () => {
+  it('rejects a zero amount or the zero recipient before review', async () => {
+    const params = { networkId: 'sepolia' as const, from: FROM, to: TO, amount: 1n };
+    await expect(quoteTransfer({ ...params, amount: 0n })).rejects.toThrow(/greater than zero/);
+    await expect(quoteTransfer({ ...params, to: '0x' + '0'.repeat(40) })).rejects.toThrow(/valid address/);
+  });
+
+  it('requires a node on the selected chain', async () => {
+    mockNode.chainId = 1;
+    await expect(
+      quoteTransfer({ networkId: 'sepolia', from: FROM, to: TO, amount: 1n }),
+    ).rejects.toThrow(/Sepolia Testnet/);
+  });
+
   it('prices a transfer from the node’s gas estimate and fee data', async () => {
     const quote = await quoteTransfer({
       networkId: 'sepolia',
@@ -134,10 +151,18 @@ describe('quoteTransfer', () => {
 });
 
 describe('sendNativeCoin', () => {
+  it('stops when the new fee exceeds the reviewed limit by one wei', async () => {
+    const reviewedMaxFee = mockNode.gasLimit * mockNode.maxFeePerGas - 1n;
+    await expect(
+      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, reviewedMaxFee, to: TO, amount: 1n }),
+    ).rejects.toThrow(/fee increased/i);
+    expect(mockNode.sent).toHaveLength(0);
+  });
+
   it('signs a transaction the recipient can verify came from us', async () => {
     const tx = await sendNativeCoin({
       networkId: 'sepolia',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       to: TO,
       amount: parseEther('0.25'),
     });
@@ -151,7 +176,7 @@ describe('sendNativeCoin', () => {
   it('pins the chain id, so a signature cannot be replayed on another chain', async () => {
     const tx = await sendNativeCoin({
       networkId: 'sepolia',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       to: TO,
       amount: parseEther('0.25'),
     });
@@ -161,7 +186,7 @@ describe('sendNativeCoin', () => {
   it('carries the quoted fee into the signed transaction', async () => {
     const tx = await sendNativeCoin({
       networkId: 'sepolia',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       to: TO,
       amount: parseEther('0.25'),
     });
@@ -171,21 +196,21 @@ describe('sendNativeCoin', () => {
 
   it('rejects a zero amount without broadcasting', async () => {
     await expect(
-      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, to: TO, amount: 0n }),
+      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n, to: TO, amount: 0n }),
     ).rejects.toThrow(/greater than zero/i);
     expect(mockNode.sent).toHaveLength(0);
   });
 
   it('rejects a negative amount without broadcasting', async () => {
     await expect(
-      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, to: TO, amount: -1n }),
+      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n, to: TO, amount: -1n }),
     ).rejects.toThrow(/greater than zero/i);
     expect(mockNode.sent).toHaveLength(0);
   });
 
   it('rejects a malformed recipient without broadcasting', async () => {
     await expect(
-      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, to: '0xdead', amount: 1n }),
+      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n, to: '0xdead', amount: 1n }),
     ).rejects.toThrow(/valid address/i);
     expect(mockNode.sent).toHaveLength(0);
   });
@@ -193,7 +218,7 @@ describe('sendNativeCoin', () => {
   it('does not broadcast when the balance is short', async () => {
     mockNode.balance = parseEther('0.001');
     await expect(
-      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, to: TO, amount: parseEther('0.5') }),
+      sendNativeCoin({ networkId: 'sepolia', phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n, to: TO, amount: parseEther('0.5') }),
     ).rejects.toThrow(/not enough/i);
     expect(mockNode.sent).toHaveLength(0);
   });
@@ -204,7 +229,7 @@ describe('sendNativeCoin', () => {
     mockNode.maxFeePerGas = 9_000_000_000n;
     const tx = await sendNativeCoin({
       networkId: 'sepolia',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       to: TO,
       amount: parseEther('0.25'),
     });
@@ -214,7 +239,7 @@ describe('sendNativeCoin', () => {
   it('derives a different sender for a different account index', async () => {
     const tx = await sendNativeCoin({
       networkId: 'sepolia',
-      phrase: PHRASE,
+      phrase: PHRASE, reviewedMaxFee: 1_000_000_000_000_000n,
       accountIndex: 1,
       to: TO,
       amount: parseEther('0.25'),

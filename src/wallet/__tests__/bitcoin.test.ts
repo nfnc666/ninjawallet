@@ -4,6 +4,7 @@ import {
   fetchBitcoinBalance,
   fetchBitcoinHistory,
 } from '../bitcoin';
+import { chooseBitcoinService } from '../bitcoinService';
 import { formatAmount } from '../chain';
 
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
@@ -21,9 +22,38 @@ function mockFetch(response: { ok?: boolean; status?: number; body?: unknown }) 
 
 afterEach(() => {
   global.fetch = originalFetch;
+  chooseBitcoinService('mempool.space');
 });
 
 describe('fetchBitcoinBalance', () => {
+  it('reports missing balance data instead of displaying a zero', async () => {
+    mockFetch({ body: { error: 'offline' } });
+    await expect(fetchBitcoinBalance(ADDRESS)).rejects.toThrow(/Bitcoin balance/);
+  });
+
+  it('times out a stalled read without forwarding the address to another provider', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn((_, options) => new Promise((_, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      })) as typeof fetch;
+      const pending = expect(fetchBitcoinBalance(ADDRESS)).rejects.toThrow(/timed out/);
+      jest.advanceTimersByTime(12_000);
+      await pending;
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('uses the explicitly selected Bitcoin service for requests and explorer links', async () => {
+    chooseBitcoinService('blockstream.info');
+    mockFetch({ body: [] });
+    await fetchBitcoinHistory(ADDRESS);
+    expect(global.fetch).toHaveBeenCalledWith(`https://blockstream.info/api/address/${ADDRESS}/txs`, expect.anything());
+    expect(bitcoinExplorer.address(ADDRESS)).toBe(`https://blockstream.info/address/${ADDRESS}`);
+  });
+
   it('reports funded minus spent', async () => {
     mockFetch({
       body: {
@@ -200,7 +230,7 @@ describe('fetchBitcoinHistory', () => {
 
   it('copes with a body that is not a list', async () => {
     mockFetch({ body: { error: 'nope' } });
-    expect(await fetchBitcoinHistory(ADDRESS)).toEqual([]);
+    await expect(fetchBitcoinHistory(ADDRESS)).rejects.toThrow(/Bitcoin activity/);
   });
 
   it('honours the limit', async () => {

@@ -91,6 +91,13 @@ describe('fetchPrices', () => {
 describe('fiatValue', () => {
   const ETH = 18;
 
+  it('keeps every satoshi in both the row and the portfolio total', () => {
+    expect(fiatValue(1n, 8, 100_000)).toBeCloseTo(0.001, 9);
+    expect(portfolioTotal([{ symbol: 'BTC', amount: 99n, decimals: 8 }], { BTC: 100_000 }).total)
+      .toBeCloseTo(0.099, 9);
+    expect(formatFiat(0.000001)).toBe('<$0.0001');
+  });
+
   it('values a whole coin at the spot price', () => {
     expect(fiatValue(10n ** 18n, ETH, 3200)).toBeCloseTo(3200, 6);
   });

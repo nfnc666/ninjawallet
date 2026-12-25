@@ -1,9 +1,9 @@
-import { Contract, isAddress, type TransactionResponse } from 'ethers';
+import { Contract, getAddress, type TransactionResponse } from 'ethers';
 
-import { getProvider, type FeeQuote } from './chain';
+import { checkReviewedFee, getProvider, isTransferRecipient, verifyRpcChain, type FeeQuote } from './chain';
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkId } from './networks';
-import { isNativeToken, type Token } from './tokens';
+import { findToken, isNativeToken, type Token } from './tokens';
 
 /**
  * The slice of ERC-20 this wallet uses. Deliberately small: every function
@@ -77,7 +77,14 @@ export async function quoteTokenTransfer(params: {
 }): Promise<FeeQuote> {
   const { networkId, token, from, to, amount } = params;
   if (isNativeToken(token)) throw new Error('Use quoteTransfer for the native coin.');
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
+  if (!isTransferRecipient(to)) throw new Error('That is not a valid address for a transfer.');
+  const expected = findToken(networkId, token.symbol);
+  if (expected?.address !== token.address || expected.decimals !== token.decimals) {
+    throw new Error(`Check the token and network. This contract is not listed on ${NETWORKS[networkId].name}.`);
+  }
+  if (getAddress(to) === getAddress(token.address)) {
+    throw new Error('Enter the recipient’s wallet address, not the token contract.');
+  }
   if (amount <= 0n) throw new Error('Amount must be greater than zero.');
 
   const provider = getProvider(networkId);
@@ -88,6 +95,7 @@ export async function quoteTokenTransfer(params: {
     getTokenBalance(networkId, token, from),
     provider.getBalance(from),
     provider.getFeeData(),
+    verifyRpcChain(networkId),
   ]);
 
   if (tokenBalance < amount) {
@@ -124,6 +132,7 @@ export async function quoteTokenTransfer(params: {
 export async function sendToken(params: {
   networkId: NetworkId;
   phrase: string;
+  reviewedMaxFee: bigint;
   accountIndex?: number;
   token: Token;
   to: string;
@@ -131,7 +140,7 @@ export async function sendToken(params: {
 }): Promise<TransactionResponse> {
   const { networkId, phrase, accountIndex = 0, token, to, amount } = params;
   if (isNativeToken(token)) throw new Error('Use sendNativeCoin for the native coin.');
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
+  if (!isTransferRecipient(to)) throw new Error('That is not a valid address for a transfer.');
   if (amount <= 0n) throw new Error('Amount must be greater than zero.');
 
   const provider = getProvider(networkId);
@@ -144,6 +153,7 @@ export async function sendToken(params: {
     to,
     amount,
   });
+  checkReviewedFee(quote, params.reviewedMaxFee);
 
   const erc20 = new Contract(token.address, ERC20_ABI, signer);
   return (await erc20.getFunction('transfer')(to, amount, {

@@ -31,7 +31,7 @@ export function ScreenBackground({
     <View style={styles.root} {...rest}>
       {glow ? (
         <LinearGradient
-          colors={['rgba(176,47,203,0.35)', 'rgba(240,122,36,0.10)', 'rgba(25,14,35,0)']}
+          colors={['rgba(115,55,155,0.24)', 'rgba(90,42,118,0.10)', 'rgba(21,15,32,0)']}
           locations={[0, 0.35, 1]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 0.6 }}

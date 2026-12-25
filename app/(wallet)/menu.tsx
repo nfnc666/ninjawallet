@@ -27,29 +27,29 @@ interface Entry {
  * pays them out; there is none, so it is left out rather than shown dead.
  */
 const TILES: Entry[] = [
-  { label: 'Markets', icon: 'stats-chart', href: '/market', tint: colors.gradient[0] },
-  { label: 'Assets', icon: 'albums', href: '/assets', tint: colors.gradient[1] },
-  { label: "NFT's", icon: 'images', href: '/nfts', tint: colors.gradient[1] },
-  { label: 'Staking', icon: 'layers', href: '/stake', tint: colors.gradient[0] },
+  { label: 'Markets', icon: 'stats-chart', href: '/market', tint: '#D1A7FF' },
+  { label: 'Assets', icon: 'albums', href: '/assets', tint: colors.accent },
+  { label: 'NFTs', icon: 'images', href: '/nfts', tint: colors.accent },
+  { label: 'Staking', icon: 'layers', href: '/stake', tint: '#D1A7FF' },
 ];
 
 const SHORTCUTS: Entry[][] = [
   [
-    { label: 'Security', icon: 'shield-checkmark', href: '/security', tint: colors.gradient[0] },
-    { label: 'History', icon: 'time', href: '/history', tint: colors.gradient[1] },
-    { label: 'Setting', icon: 'settings', href: '/(wallet)/settings', tint: colors.gradient[0] },
-    { label: 'Support', icon: 'help-buoy', href: '/support', tint: colors.gradient[1] },
+    { label: 'Security', icon: 'shield-checkmark', href: '/security', tint: '#D1A7FF' },
+    { label: 'History', icon: 'time', href: '/history', tint: colors.accent },
+    { label: 'Settings', icon: 'settings', href: '/(wallet)/settings', tint: '#D1A7FF' },
+    { label: 'Support', icon: 'help-buoy', href: '/support', tint: colors.accent },
   ],
   [
-    { label: 'Swap', icon: 'swap-horizontal', href: '/(wallet)/swap', tint: colors.gradient[1] },
-    { label: 'Buy', icon: 'card', href: '/buy', tint: colors.gradient[0] },
+    { label: 'Swap', icon: 'swap-horizontal', href: '/(wallet)/swap', tint: colors.accent },
+    { label: 'Buy', icon: 'card', href: '/buy', tint: '#D1A7FF' },
     {
       label: 'Sell',
       icon: 'cash',
       href: { pathname: '/buy', params: { side: 'sell' } },
-      tint: colors.gradient[1],
+      tint: colors.accent,
     },
-    { label: 'Currency', icon: 'globe', href: '/currency', tint: colors.gradient[0] },
+    { label: 'Currency', icon: 'globe', href: '/currency', tint: '#D1A7FF' },
   ],
 ];
 
@@ -62,7 +62,7 @@ export default function Menu() {
       >
         <Rise style={styles.identity}>
           <View style={styles.avatar}>
-            <NinjaLogo size={96} />
+            <NinjaLogo size={56} />
           </View>
           <Text style={styles.name}>Ninja Wallet</Text>
         </Rise>
@@ -100,7 +100,7 @@ export default function Menu() {
                 <View style={styles.circle}>
                   <Ionicons name={entry.icon} size={26} color={entry.tint} />
                 </View>
-                <Text style={styles.shortcutLabel} numberOfLines={1}>
+                <Text style={styles.shortcutLabel}>
                   {entry.label}
                 </Text>
               </PressableScale>
@@ -119,14 +119,15 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   identity: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.sm,
   },
   avatar: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
     width: '48%',
   },
   tile: {
-    height: 100,
+    minHeight: 94,
     borderRadius: radius.card,
     backgroundColor: colors.surface,
     alignItems: 'center',
@@ -169,9 +170,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   circle: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.surfacePressed,
     alignItems: 'center',
     justifyContent: 'center',

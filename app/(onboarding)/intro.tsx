@@ -21,18 +21,18 @@ const DOME_CUT = 1 - DOME_VISIBLE / DOME;
 
 const SLIDES = [
   {
-    title: 'Effortless to Exchange',
-    body: 'Select the assets you wish to sell and receive, enter the amount, and proceed with the exchange.',
+    title: 'Review every swap',
+    body: 'Where swaps are available, check the rate, fees and minimum amount you’ll receive before you confirm.',
     preview: 'swap',
   },
   {
-    title: 'Send and receive in seconds',
-    body: 'Scan a code or paste an address. You see the real network fee before anything is signed.',
+    title: 'Send and receive',
+    body: 'Scan a QR code or paste an address. Check the network, recipient and estimated fee before sending.',
     preview: 'send',
   },
   {
     title: 'Your keys stay with you',
-    body: 'Twelve words, generated on this phone, encrypted with your passcode. No account and no server.',
+    body: 'Your passcode protects your wallet on this device. Keep your recovery words safe so you can restore it on another.',
     preview: 'keys',
   },
 ] as const;

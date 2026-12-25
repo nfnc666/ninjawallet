@@ -390,19 +390,31 @@ describe('reading coins and fees', () => {
 });
 
 describe('broadcast', () => {
+  it('checks the returned id against the local one and never retries automatically', async () => {
+    mockFetch({ '/tx': { text: TXID_B } });
+    await expect(broadcast('0200', TXID_A)).rejects.toThrow(/check Bitcoin activity/i);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports uncertain submission on network failure', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+    await expect(broadcast('0200', TXID_A)).rejects.toThrow(/check Bitcoin activity/i);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('returns the transaction id the network gives back', async () => {
     mockFetch({ '/tx': { text: TXID_A } });
-    expect(await broadcast('0200')).toBe(TXID_A);
+    expect(await broadcast('0200', TXID_A)).toBe(TXID_A);
   });
 
   it('passes on the node\'s own reason for a rejection', async () => {
     mockFetch({ '/tx': { ok: false, status: 400, text: 'min relay fee not met' } });
-    await expect(broadcast('0200')).rejects.toThrow(/min relay fee not met/);
+    await expect(broadcast('0200', TXID_A)).rejects.toThrow(/min relay fee not met/);
   });
 
   it('refuses to post something that is not a transaction', async () => {
     global.fetch = jest.fn() as unknown as typeof fetch;
-    await expect(broadcast('hello')).rejects.toThrow(/serialised/);
+    await expect(broadcast('hello', TXID_A)).rejects.toThrow(/serialised/);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

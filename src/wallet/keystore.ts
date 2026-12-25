@@ -79,7 +79,11 @@ export class WrongPasscodeError extends Error {
    * null when it is off.
    */
   constructor(readonly attemptsLeft: number | null = null) {
-    super('Wrong passcode.');
+    super(
+      attemptsLeft === null
+        ? 'Wrong passcode.'
+        : `Wrong passcode. ${attemptsLeft} ${attemptsLeft === 1 ? 'attempt' : 'attempts'} left before this wallet is erased.`,
+    );
     this.name = 'WrongPasscodeError';
   }
 }
@@ -140,14 +144,33 @@ export interface SaveOptions {
   onProgress?: (fraction: number) => void;
 }
 
+let saving = false;
+
 /**
- * Encrypts a recovery phrase under `passcode` and writes it to hardware-backed
- * storage. Overwrites any existing wallet, so callers must confirm first.
+ * Only a device without a wallet may finish onboarding. A stale form or
+ * second tap must never replace a wallet that has just been saved.
  */
 export async function saveWallet(
   phrase: string,
   passcode: string,
   options: SaveOptions = {},
+): Promise<SavedWallet> {
+  if (saving) throw new Error('Wallet setup is already in progress.');
+  saving = true;
+  try {
+    if (await hasWallet()) {
+      throw new Error('This device already has a wallet. Reopen Ninja Wallet to unlock it.');
+    }
+    return await saveNewWallet(phrase, passcode, options);
+  } finally {
+    saving = false;
+  }
+}
+
+async function saveNewWallet(
+  phrase: string,
+  passcode: string,
+  options: SaveOptions,
 ): Promise<SavedWallet> {
   const normalized = normalizeMnemonic(phrase);
   assertPasscode(passcode);
@@ -156,6 +179,7 @@ export async function saveWallet(
     throw new Error('Refusing to store an invalid recovery phrase.');
   }
 
+  const addresses = deriveAddresses(normalized);
   const account = HDNodeWallet.fromPhrase(normalized, undefined, paths.evm(0));
 
   const json = await encryptKeystoreJson(
@@ -186,9 +210,15 @@ export async function saveWallet(
   await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY).catch(() => undefined);
   const biometricGate =
     options.requireAuthentication === true ? await storeQuickUnlock(passcode) : false;
-  await writeMeta({ biometricGate, quickUnlock: biometricGate, autoWipe: false });
-
-  return { addresses: deriveAddresses(normalized), biometricGate };
+  try {
+    await writeMeta({ biometricGate, quickUnlock: biometricGate, autoWipe: false });
+    return { addresses, biometricGate };
+  } catch {
+    // The encrypted wallet is already saved. Without a marker the next launch
+    // detects it via hasWallet() and offers passcode unlock only.
+    if (biometricGate) await SecureStore.deleteItemAsync(QUICK_UNLOCK_KEY);
+    return { addresses, biometricGate: false };
+  }
 }
 
 async function writeMeta(meta: WalletMeta): Promise<void> {

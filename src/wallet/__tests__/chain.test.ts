@@ -28,6 +28,8 @@ describe('formatCoin', () => {
 
   it('keeps dust visible rather than collapsing it to zero', () => {
     expect(formatCoin(1_000_000_000_000n, network)).toBe('0.000001');
+    expect(formatCoin(1n, network)).toBe('0.000000000000000001');
+    expect(formatCoin(-99n, network)).toBe('-0.000000000000000099');
   });
 });
 
@@ -121,6 +123,7 @@ describe('parseAmount and formatAmount', () => {
   });
 
   it('refuses anything that is not a plain positive decimal', () => {
+    expect(() => parseAmount('0,00', usdc)).toThrow(/greater than zero/i);
     expect(() => parseAmount('-1', usdc)).toThrow(/valid amount/i);
     expect(() => parseAmount('1e6', usdc)).toThrow(/valid amount/i);
   });

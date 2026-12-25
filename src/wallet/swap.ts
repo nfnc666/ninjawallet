@@ -1,17 +1,18 @@
 import {
   Contract,
+  Interface,
   formatUnits,
   getAddress,
   isAddress,
-  parseUnits,
+  MaxUint256,
   type TransactionResponse,
 } from 'ethers';
 
-import { getProvider } from './chain';
-import { ERC20_ABI } from './erc20';
+import { getProvider, parseAmount, verifyRpcChain, type FeeQuote } from './chain';
+import { ERC20_ABI, getTokenBalance } from './erc20';
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkId } from './networks';
-import { isNativeToken, networkSupportsSwap, type Token } from './tokens';
+import { findToken, isNativeToken, networkSupportsSwap, type Token } from './tokens';
 
 /**
  * Swapping through the 0x aggregator.
@@ -21,8 +22,10 @@ import { isNativeToken, networkSupportsSwap, type Token } from './tokens';
  * missing instead of offering a button that cannot work — a swap that fails
  * halfway can leave a token approved to a spender for nothing.
  */
-const SWAP_API_URL = process.env.EXPO_PUBLIC_0X_API_URL ?? 'https://api.0x.org';
-const SWAP_API_KEY = process.env.EXPO_PUBLIC_0X_API_KEY;
+const SWAP_API_URL = (process.env.EXPO_PUBLIC_0X_API_URL ?? 'https://api.0x.org').replace(/\/+$/, '');
+const SWAP_API_KEY = process.env.EXPO_PUBLIC_0X_API_KEY?.trim();
+// Local freshness limit, measured from the request rather than the response.
+const MAX_QUOTE_AGE_MS = 30_000;
 
 /**
  * 0x's AllowanceHolder on Ethereum mainnet, from docs.0x.org (core concepts,
@@ -86,10 +89,13 @@ const OPERATOR_FEE = readOperatorFee(
 );
 
 export function isSwapConfigured(): boolean {
-  return typeof SWAP_API_KEY === 'string' && SWAP_API_KEY.length > 0;
+  return Boolean(SWAP_API_KEY) && /^https:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/i.test(SWAP_API_URL);
 }
 
 export interface SwapQuote {
+  networkId: NetworkId;
+  taker: string;
+  expiresAt: number;
   sellToken: Token;
   buyToken: Token;
   sellAmount: bigint;
@@ -122,18 +128,59 @@ export function assertSlippage(bps: number): void {
 }
 
 interface RawQuote {
+  sellToken?: unknown;
+  buyToken?: unknown;
+  sellAmount?: unknown;
+  chainId?: unknown;
+  allowanceTarget?: unknown;
   buyAmount?: unknown;
   minBuyAmount?: unknown;
   transaction?: { to?: unknown; data?: unknown; value?: unknown; gas?: unknown } | null;
-  issues?: { allowance?: { actual?: unknown; spender?: unknown } | null } | null;
+  issues?: {
+    allowance?: { actual?: unknown; spender?: unknown } | null;
+    balance?: unknown;
+  } | null;
   liquidityAvailable?: unknown;
 }
 
 function toBigInt(value: unknown, field: string): bigint {
-  if (typeof value === 'bigint') return value;
-  if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-  if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value);
+  if (typeof value === 'string' && /^\d{1,78}$/.test(value)) value = BigInt(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) value = BigInt(value);
+  if (typeof value === 'bigint' && value >= 0n && value <= MaxUint256) return value;
   throw new SwapUnavailableError(`Quote is missing a usable ${field}.`);
+}
+
+function assertKnownToken(networkId: NetworkId, token: Token): void {
+  const known = findToken(networkId, token.symbol);
+  if (known?.address !== token.address || known.decimals !== token.decimals) {
+    throw new SwapUnavailableError('This token does not match the selected network.');
+  }
+}
+
+async function requestQuote(query: URLSearchParams): Promise<RawQuote> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(`${SWAP_API_URL}/swap/allowance-holder/quote?${query}`, {
+      headers: {
+        accept: 'application/json',
+        '0x-api-key': SWAP_API_KEY as string,
+        '0x-version': 'v2',
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new SwapUnavailableError(`Quote service returned ${response.status}. Try again later.`);
+    }
+    const raw = await response.json();
+    if (raw === null || typeof raw !== 'object') throw new Error();
+    return raw as RawQuote;
+  } catch (error) {
+    if (error instanceof SwapUnavailableError) throw error;
+    throw new SwapUnavailableError('Could not load a quote. Check your connection and try again.');
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 /**
@@ -158,14 +205,17 @@ export async function fetchSwapQuote(params: {
 
   assertSlippage(slippageBps);
   if (sellAmount <= 0n) throw new Error('Amount must be greater than zero.');
+  if (sellAmount > MaxUint256 || !isAddress(taker)) throw new Error('Invalid amount or address.');
   if (sellToken.address.toLowerCase() === buyToken.address.toLowerCase()) {
     throw new Error('Pick two different tokens.');
   }
   if (!networkSupportsSwap(networkId)) {
     throw new SwapUnavailableError(
-      `Swapping is not available on ${NETWORKS[networkId].name}. Pick a real network under Settings › Network.`,
+      `Swapping is not available on ${NETWORKS[networkId].name}.`,
     );
   }
+  assertKnownToken(networkId, sellToken);
+  assertKnownToken(networkId, buyToken);
   if (!isSwapConfigured()) {
     throw new SwapUnavailableError(
       'Swapping is not available in this version yet.',
@@ -178,7 +228,9 @@ export async function fetchSwapQuote(params: {
     buyToken: buyToken.address,
     sellAmount: sellAmount.toString(),
     taker,
-    slippageBps: String(slippageBps),
+    slippagePpm: String(slippageBps * 100),
+    // Route ETH/WETH via the same verified contract as the other pairs.
+    wrapUnwrapMode: 'settler',
   });
   const operatorFee = params.operatorFee === undefined ? OPERATOR_FEE : params.operatorFee;
   if (operatorFee !== null) {
@@ -188,21 +240,10 @@ export async function fetchSwapQuote(params: {
     query.set('swapFeeToken', buyToken.address);
   }
 
-  const response = await fetch(`${SWAP_API_URL}/swap/allowance-holder/quote?${query}`, {
-    headers: {
-      accept: 'application/json',
-      '0x-api-key': SWAP_API_KEY as string,
-      '0x-version': 'v2',
-    },
-  });
+  const expiresAt = Date.now() + MAX_QUOTE_AGE_MS;
+  const raw = await requestQuote(query);
 
-  if (!response.ok) {
-    throw new SwapUnavailableError(`Quote service returned ${response.status}.`);
-  }
-
-  const raw = (await response.json()) as RawQuote;
-
-  if (raw.liquidityAvailable === false) {
+  if (raw.liquidityAvailable !== true) {
     throw new SwapUnavailableError('No route with enough liquidity for that amount.');
   }
   if (raw.transaction == null || typeof raw.transaction.to !== 'string'
@@ -218,17 +259,45 @@ export async function fetchSwapQuote(params: {
   const minBuyAmount = toBigInt(raw.minBuyAmount, 'minimum output');
 
   // A floor above the expected output is incoherent; refuse rather than sign it.
-  if (minBuyAmount > buyAmount) {
+  if (minBuyAmount === 0n || minBuyAmount > buyAmount) {
     throw new SwapUnavailableError('Quote is inconsistent — refusing to sign it.');
   }
 
   const allowance = raw.issues?.allowance ?? null;
   const spender = typeof allowance?.spender === 'string' ? allowance.spender : null;
-  if (spender !== null && !isAllowanceHolder(spender)) {
+  if ((allowance !== null && (spender === null || !isAllowanceHolder(spender))) ||
+      (raw.allowanceTarget != null && (typeof raw.allowanceTarget !== 'string' ||
+        !isAllowanceHolder(raw.allowanceTarget)))) {
     throw new SwapUnavailableError('Quote asks to approve an unknown contract — refusing it.');
   }
+  if (raw.issues?.balance != null) {
+    throw new SwapUnavailableError(`Not enough ${sellToken.symbol} for this swap.`);
+  }
+  if (typeof raw.sellToken !== 'string' || raw.sellToken.toLowerCase() !== sellToken.address.toLowerCase() ||
+      typeof raw.buyToken !== 'string' || raw.buyToken.toLowerCase() !== buyToken.address.toLowerCase() ||
+      toBigInt(raw.sellAmount, 'sell amount') !== sellAmount ||
+      (raw.chainId != null && toBigInt(raw.chainId, 'chain ID') !== BigInt(NETWORKS[networkId].chainId))) {
+    throw new SwapUnavailableError('The quote does not match this swap. Request a new quote.');
+  }
+  const value = toBigInt(raw.transaction.value ?? '0', 'transaction value');
+  if (value !== (isNativeToken(sellToken) ? sellAmount : 0n)) {
+    throw new SwapUnavailableError('The transaction value does not match the amount being sold.');
+  }
+  if (!/^0x(?:[0-9a-fA-F]{2}){4,}$/.test(raw.transaction.data)) {
+    throw new SwapUnavailableError('The quote contains invalid transaction data.');
+  }
+  // The selected limit is a hard ceiling on the loss vs the displayed
+  // output. Integer division rounds the minimum down to the next base unit.
+  if (minBuyAmount < (buyAmount * BigInt(10_000 - slippageBps)) / 10_000n) {
+    throw new SwapUnavailableError('The minimum received is below your slippage limit.');
+  }
+  const actual = allowance === null ? sellAmount : toBigInt(allowance.actual, 'token allowance');
+  const shortfall = !isNativeToken(sellToken) && actual < sellAmount ? sellAmount - actual : null;
 
   return {
+    networkId,
+    taker,
+    expiresAt,
     sellToken,
     buyToken,
     sellAmount,
@@ -236,27 +305,16 @@ export async function fetchSwapQuote(params: {
     minBuyAmount,
     slippageBps,
     operatorFeeBps: operatorFee?.bps ?? 0,
-    allowanceTarget: isNativeToken(sellToken) ? null : spender,
-    allowanceShortfall: allowance !== null && spender !== null ? sellAmount : null,
+    allowanceTarget: shortfall === null ? null : ALLOWANCE_HOLDER,
+    allowanceShortfall: shortfall,
     transaction: {
-      to: raw.transaction.to,
+      to: ALLOWANCE_HOLDER,
       data: raw.transaction.data,
-      value: toBigIntOrZero(raw.transaction.value),
-      gas: tryBigInt(raw.transaction.gas),
+      value,
+      gas: raw.transaction.gas == null ? null : toBigInt(raw.transaction.gas, 'gas'),
     },
     rate: impliedRate(sellAmount, buyAmount, sellToken, buyToken),
   };
-}
-
-function toBigIntOrZero(value: unknown): bigint {
-  return tryBigInt(value) ?? 0n;
-}
-
-function tryBigInt(value: unknown): bigint | null {
-  if (typeof value === 'bigint') return value;
-  if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-  if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value);
-  return null;
 }
 
 /** Buy units per one sell unit, for display only. */
@@ -284,35 +342,6 @@ export function needsApproval(quote: SwapQuote): boolean {
   return quote.allowanceTarget !== null && quote.allowanceShortfall !== null;
 }
 
-/**
- * Approves exactly the amount being sold, not an unlimited allowance.
- *
- * Infinite approvals are convenient and are also how a later contract bug or a
- * malicious upgrade drains a wallet months after the swap. The cost is one
- * approval per trade.
- */
-export async function approveExactAmount(params: {
-  networkId: NetworkId;
-  phrase: string;
-  accountIndex?: number;
-  token: Token;
-  spender: string;
-  amount: bigint;
-}): Promise<TransactionResponse> {
-  const { networkId, phrase, accountIndex = 0, token, spender, amount } = params;
-  if (isNativeToken(token)) throw new Error('The native coin does not need approval.');
-  if (amount <= 0n) throw new Error('Approval amount must be greater than zero.');
-
-  const provider = getProvider(networkId);
-  const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);
-  const erc20 = new Contract(token.address, ERC20_ABI, signer);
-
-  // getFunction rather than the dynamic property: ethers types the latter as
-  // possibly undefined, and a silent no-op here would leave the swap stuck.
-  const approve = erc20.getFunction('approve');
-  return (await approve(spender, amount)) as TransactionResponse;
-}
-
 /** Current allowance the taker has granted `spender` for `token`. */
 export async function readAllowance(params: {
   networkId: NetworkId;
@@ -328,42 +357,107 @@ export async function readAllowance(params: {
   return (await allowance(owner, spender)) as bigint;
 }
 
-/**
- * Signs and broadcasts the aggregator's swap calldata.
- *
- * The quote is passed whole rather than re-derived, because the calldata and
- * the minimum output belong together — pairing fresh calldata with a stale
- * floor is how a swap silently executes at a worse price.
- */
-export async function executeSwap(params: {
+export interface SwapReview {
+  quote: SwapQuote;
+  fee: FeeQuote;
+}
+
+function checkFresh(quote: SwapQuote): void {
+  const remaining = quote.expiresAt - Date.now();
+  if (!(remaining > 0 && remaining <= MAX_QUOTE_AGE_MS)) {
+    throw new SwapUnavailableError('Quote expired. Request a new quote to continue.');
+  }
+}
+
+/** The approval and the swap are separate transactions, each reviewed once. */
+function nextTransaction(quote: SwapQuote) {
+  checkFresh(quote);
+  const { networkId, sellToken, sellAmount, transaction } = quote;
+  assertKnownToken(networkId, sellToken);
+  assertKnownToken(networkId, quote.buyToken);
+  if (!isAllowanceHolder(transaction.to) || sellAmount <= 0n ||
+      transaction.value !== (isNativeToken(sellToken) ? sellAmount : 0n)) {
+    throw new SwapUnavailableError('Invalid swap transaction.');
+  }
+  if (!needsApproval(quote)) {
+    return { to: ALLOWANCE_HOLDER, data: transaction.data, value: transaction.value };
+  }
+  if (isNativeToken(sellToken) || quote.allowanceTarget !== ALLOWANCE_HOLDER) {
+    throw new SwapUnavailableError('Invalid approval request.');
+  }
+  return {
+    to: sellToken.address,
+    data: new Interface(ERC20_ABI).encodeFunctionData('approve', [ALLOWANCE_HOLDER, sellAmount]),
+    value: 0n,
+  };
+}
+
+/** Price the actual next step on the selected RPC, independently of the route's gas hint. */
+export async function reviewSwap(quote: SwapQuote): Promise<SwapReview> {
+  const tx = nextTransaction(quote);
+  const { networkId, taker, sellToken, sellAmount } = quote;
+  const provider = getProvider(networkId);
+  const [nativeBalance, tokenBalance, allowance, feeData] = await Promise.all([
+    provider.getBalance(taker),
+    isNativeToken(sellToken) ? null : getTokenBalance(networkId, sellToken, taker),
+    readAllowance({ networkId, token: sellToken, owner: taker, spender: ALLOWANCE_HOLDER }),
+    provider.getFeeData(),
+    verifyRpcChain(networkId),
+  ]);
+  if ((tokenBalance ?? nativeBalance) < sellAmount) {
+    throw new SwapUnavailableError(`Not enough ${sellToken.symbol} for this swap.`);
+  }
+  if (tokenBalance !== null && (allowance < sellAmount) !== needsApproval(quote)) {
+    throw new SwapUnavailableError('Token approval changed. Request a new quote.');
+  }
+  const maxFeePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
+  if (maxFeePerGas === null || maxFeePerGas <= 0n) {
+    throw new SwapUnavailableError('Network fee unavailable. Try again later.');
+  }
+  // Leave room for changes in contract state between simulation and inclusion.
+  const estimated = await provider.estimateGas({ ...tx, from: taker });
+  const gasLimit = (estimated * 120n + 99n) / 100n;
+  const maxFee = maxFeePerGas * gasLimit;
+  if (nativeBalance < tx.value + maxFee) {
+    throw new SwapUnavailableError(`Not enough ${NETWORKS[networkId].currencySymbol} for network fees.`);
+  }
+  checkFresh(quote);
+  return {
+    quote,
+    fee: { gasLimit, maxFeePerGas, maxPriorityFeePerGas: feeData.maxPriorityFeePerGas ?? 0n, maxFee },
+  };
+}
+
+/** Use the exact gas limit and fee cap shown during review. */
+export async function submitSwapStep(params: {
   networkId: NetworkId;
   phrase: string;
   accountIndex?: number;
-  quote: SwapQuote;
+  review: SwapReview;
 }): Promise<TransactionResponse> {
-  const { networkId, phrase, accountIndex = 0, quote } = params;
-
-  if (needsApproval(quote)) {
-    throw new Error('Approve the token before swapping.');
+  const { networkId, phrase, accountIndex = 0, review: { quote, fee } } = params;
+  if (quote.networkId !== networkId) {
+    throw new SwapUnavailableError('Network changed. Request a new quote.');
   }
-
-  const provider = getProvider(networkId);
-  const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);
-
+  await verifyRpcChain(networkId);
+  const tx = nextTransaction(quote);
+  const signer = deriveEvmWallet(phrase, accountIndex).connect(getProvider(networkId));
+  if (getAddress(quote.taker) !== signer.address) {
+    throw new SwapUnavailableError('Wallet changed. Request a new quote.');
+  }
   return signer.sendTransaction({
-    to: quote.transaction.to,
-    data: quote.transaction.data,
-    value: quote.transaction.value,
-    ...(quote.transaction.gas !== null ? { gasLimit: quote.transaction.gas } : {}),
+    ...tx,
+    gasLimit: fee.gasLimit,
+    maxFeePerGas: fee.maxFeePerGas,
+    maxPriorityFeePerGas: fee.maxPriorityFeePerGas,
     chainId: NETWORKS[networkId].chainId,
   });
 }
 
 /** Parses a user-typed token amount into base units. */
 export function parseTokenAmount(input: string, token: Token): bigint {
-  const cleaned = input.trim().replace(',', '.');
-  if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error('Enter a valid amount.');
-  return parseUnits(cleaned, token.decimals);
+  if (input.length > 96) throw new Error('Enter a valid amount.');
+  return parseAmount(input, { ...token, precision: token.decimals });
 }
 
 /** Formats base units for display, trimmed. */

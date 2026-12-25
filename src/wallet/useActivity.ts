@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { fetchActivity, type ActivityItem } from './activity';
+import { useBitcoinService } from './bitcoinService';
 import type { NetworkConfig } from './networks';
 
 export interface ActivityState {
@@ -32,7 +33,8 @@ export function useActivity(
   const [refreshing, setRefreshing] = useState(false);
   const [nonce, setNonce] = useState(0);
 
-  const key = evm === null && bitcoin === null ? null : `${network.id}:${evm}:${bitcoin}`;
+  const service = useBitcoinService();
+  const key = evm === null && bitcoin === null ? null : `${network.id}:${evm}:${bitcoin}:${service}`;
 
   const refresh = useCallback(() => {
     setRefreshing(true);

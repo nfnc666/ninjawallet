@@ -1,3 +1,4 @@
+import { bitcoinApiUrl, bitcoinHost } from './bitcoinService';
 import type { CoinUnit } from './chain';
 import type { HistoryEntry, TransferDirection } from './history';
 
@@ -9,12 +10,9 @@ import type { HistoryEntry, TransferDirection } from './history';
  * EXPO_PUBLIC_BITCOIN_API_URL at your own instance to avoid the shared rate
  * limit and to stop a third party seeing which address you look up.
  *
- * Reading is all this does. Spending bitcoin means selecting UTXOs and signing
- * a witness transaction, which this build does not do — see the note on
- * {@link fetchBitcoinBalance}.
+ * bitcoinSend.ts uses the same explorer for fees, transaction verification
+ * and broadcasting. No address is sent to a fallback provider.
  */
-export const BITCOIN_API_URL =
-  process.env.EXPO_PUBLIC_BITCOIN_API_URL ?? 'https://mempool.space/api';
 
 /** Satoshis per bitcoin — bitcoin's decimals, as the EVM code means them. */
 export const BITCOIN_DECIMALS = 8;
@@ -85,11 +83,14 @@ interface EsploraStats {
  * counted here — they are still yours, and still recoverable from the phrase.
  */
 export async function fetchBitcoinBalance(address: string): Promise<BitcoinBalance> {
-  const body = await get<{ chain_stats?: EsploraStats; mempool_stats?: EsploraStats }>(
+  const body = await getBitcoinJson<{ chain_stats?: EsploraStats; mempool_stats?: EsploraStats }>(
     `/address/${requireAddress(address)}`,
   );
 
-  const chain = netOf(body?.chain_stats);
+  if (!body?.chain_stats || !body.mempool_stats) {
+    throw new BitcoinUnavailableError('The explorer did not return a Bitcoin balance.');
+  }
+  const chain = netOf(body.chain_stats);
   const mempool = netOf(body?.mempool_stats);
   const txCount = toSats(body?.chain_stats?.tx_count);
 
@@ -130,10 +131,12 @@ interface EsploraTx {
  */
 export async function fetchBitcoinHistory(address: string, limit = 25): Promise<HistoryEntry[]> {
   const checked = requireAddress(address);
-  const body = await get<EsploraTx[]>(`/address/${checked}/txs`);
-  const items = Array.isArray(body) ? body : [];
+  const body = await getBitcoinJson<EsploraTx[]>(`/address/${checked}/txs`);
+  if (!Array.isArray(body)) {
+    throw new BitcoinUnavailableError('The explorer did not return Bitcoin activity.');
+  }
 
-  return items
+  return body
     .map((item) => toEntry(item, checked))
     .filter((entry): entry is HistoryEntry => entry !== null)
     .slice(0, limit);
@@ -210,28 +213,50 @@ function toEntry(item: EsploraTx, address: string): HistoryEntry | null {
   };
 }
 
-async function get<T>(path: string): Promise<T | null> {
-  let response: Response;
+export async function bitcoinRequest<T>(
+  path: string,
+  read: (response: Response) => Promise<T>,
+  options: RequestInit = {},
+): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const broadcast = options.method === 'POST';
   try {
-    response = await fetch(`${BITCOIN_API_URL}${path}`, { headers: { accept: 'application/json' } });
+    const response = await fetch(`${bitcoinApiUrl()}${path}`, { ...options, signal: controller.signal });
+    if (response.status === 429) {
+      throw new BitcoinUnavailableError('Bitcoin explorer is rate limiting. Try again shortly.');
+    }
+    if (!response.ok) {
+      if (broadcast && response.status >= 400 && response.status < 500) {
+        const reason = (await response.text()).trim().slice(0, 120);
+        throw new BitcoinUnavailableError(`The network rejected the transaction: ${reason || response.status}`);
+      }
+      if (broadcast) throw new Error();
+      throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
+    }
+    return await read(response);
   } catch (caught) {
+    if (caught instanceof BitcoinUnavailableError) throw caught;
+    if (broadcast) {
+      throw new BitcoinUnavailableError('Could not confirm submission. Check Bitcoin activity before trying again.');
+    }
+    if (controller.signal.aborted) {
+      throw new BitcoinUnavailableError('Bitcoin explorer timed out. Check your connection and try again.');
+    }
     throw new BitcoinUnavailableError(
       caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
     );
+  } finally {
+    clearTimeout(timeout);
   }
+}
 
-  if (response.status === 429) {
-    throw new BitcoinUnavailableError('Bitcoin explorer is rate limiting. Try again shortly.');
-  }
-  if (!response.ok) {
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
-  }
-
-  return (await response.json()) as T | null;
+export async function getBitcoinJson<T = unknown>(path: string): Promise<T | null> {
+  return bitcoinRequest(path, (response) => response.json(), { headers: { accept: 'application/json' } });
 }
 
 /** Explorer links for an address and a transaction. */
 export const bitcoinExplorer = {
-  address: (address: string) => `https://mempool.space/address/${address}`,
-  tx: (hash: string) => `https://mempool.space/tx/${hash}`,
+  address: (address: string) => `https://${bitcoinHost()}/address/${address}`,
+  tx: (hash: string) => `https://${bitcoinHost()}/tx/${hash}`,
 };

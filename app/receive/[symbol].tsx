@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 
-import { Button, Card, CoinIcon, ScreenBackground } from '@/components';
+import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/components';
 import { PressableScale, Rise } from '@/motion';
 import { assetsForNetwork } from '@/wallet/assets';
+import { evmReceiveCode } from '@/wallet/paymentUri';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -22,6 +23,11 @@ import { colors, radius, spacing, typography } from '@/theme';
  */
 export default function ReceiveScreen() {
   const { symbol: initial } = useLocalSearchParams<{ symbol: string }>();
+  const { network, addresses, status } = useWallet();
+  return <ReceiveAddress key={`${network.id}:${initial}:${addresses?.evm}`} initial={initial} unlocked={status === 'unlocked'} />;
+}
+
+function ReceiveAddress({ initial, unlocked }: { initial: string; unlocked: boolean }) {
   const { network, addresses } = useWallet();
   const assets = assetsForNetwork(network);
 
@@ -42,17 +48,38 @@ export default function ReceiveScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(wallet)'));
 
-  if (address === undefined || address === null) {
+  if (!unlocked || !address || !asset) {
     return (
       <ScreenBackground>
-        <Text style={styles.locked}>Unlock the wallet to see your address.</Text>
+        <ScreenHeader title="Receive" onBack={close} />
+        <Text style={styles.locked}>
+          {!unlocked || !address
+            ? 'Unlock the wallet to see your address.'
+            : `This asset is unavailable on ${network.name}. Choose an asset from your wallet.`}
+        </Text>
+        <Button label="Back to wallet" variant="ghost" onPress={close} />
       </ScreenBackground>
     );
   }
 
+  const networkName = isBitcoin ? 'Bitcoin mainnet' : network.name;
+  const code = isBitcoin ? address : evmReceiveCode(address, network, asset.token);
   const handleCopy = async () => {
-    await Clipboard.setStringAsync(address);
-    setCopied(true);
+    try {
+      if (!(await Clipboard.setStringAsync(address))) throw new Error();
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      Alert.alert('Could not copy address', 'Select the address to copy it manually.');
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({ message: `${symbol} · ${networkName}\n${address}` });
+    } catch {
+      Alert.alert('Could not share address', 'Copy the address and include the network name when sending.');
+    }
   };
 
   return (
@@ -68,11 +95,8 @@ export default function ReceiveScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.body}>
-        <Text style={styles.heading}>Select your receive address</Text>
-
-        {/* Raised above its later siblings, so the open menu covers the QR
-            card instead of sliding underneath it. */}
+      <ScrollView contentContainerStyle={styles.body}>
+        <Text style={styles.heading}>Receive on {networkName}</Text>
         <View style={styles.pickerLayer}>
           <Pressable
             accessibilityRole="button"
@@ -116,9 +140,9 @@ export default function ReceiveScreen() {
           ) : null}
         </View>
 
-        <Rise key={address} style={styles.glass}>
+        <Rise key={code} style={styles.glass}>
           <View style={styles.qr}>
-            <QRCode value={address} size={180} backgroundColor="#FFFFFF" color="#000000" />
+            <QRCode value={code} size={180} backgroundColor="#FFFFFF" color="#000000" />
           </View>
         </Rise>
 
@@ -155,15 +179,14 @@ export default function ReceiveScreen() {
               real money whatever network the Ethereum side is on.
             </Text>
           </Card>
-        ) : symbol !== network.currencySymbol ? (
+        ) : network.isMainnet ? (
           <Card style={styles.notice}>
             <Ionicons name="warning-outline" size={20} color={colors.warning} />
             <Text style={styles.noticeText}>
-              Only send {symbol} on {network.name} to this address. The same address exists on other
-              chains, but {symbol} sent on one of them will not show up here.
+              Only send {symbol} on {network.name}. Check that the sender has selected this network too.
             </Text>
           </Card>
-        ) : !network.isMainnet ? (
+        ) : (
           <Card style={styles.notice}>
             <Ionicons name="warning-outline" size={20} color={colors.warning} />
             <Text style={styles.noticeText}>
@@ -171,15 +194,15 @@ export default function ReceiveScreen() {
               mainnet is a different balance entirely.
             </Text>
           </Card>
-        ) : null}
-      </View>
+        )}
+      </ScrollView>
 
       <View style={styles.actions}>
         <Button
           label="Share address"
           variant="ghost"
           leading={<Ionicons name="share-outline" size={18} color={colors.text} />}
-          onPress={() => Share.share({ message: address })}
+          onPress={handleShare}
         />
       </View>
     </ScreenBackground>
@@ -188,9 +211,9 @@ export default function ReceiveScreen() {
 
 const styles = StyleSheet.create({
   top: { alignItems: 'flex-end', paddingVertical: spacing.sm },
-  body: { flex: 1, gap: spacing.lg },
-  heading: { ...typography.body, color: colors.text, textAlign: 'center' },
-  pickerLayer: { zIndex: 10, elevation: 10 },
+  body: { gap: spacing.lg, paddingBottom: spacing.lg },
+  heading: { ...typography.title, color: colors.text, textAlign: 'center' },
+  pickerLayer: { gap: spacing.sm },
   picker: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -203,11 +226,6 @@ const styles = StyleSheet.create({
   pickerText: { ...typography.body, color: colors.text, flex: 1 },
   pickerSymbol: { ...typography.bodySmall, color: colors.textMuted },
   menu: {
-    position: 'absolute',
-    top: 66,
-    left: 0,
-    right: 0,
-    zIndex: 10,
     padding: spacing.sm,
     borderRadius: radius.input,
     backgroundColor: colors.backgroundElevated,
@@ -225,7 +243,7 @@ const styles = StyleSheet.create({
   menuText: { ...typography.body, color: colors.text, flex: 1 },
   glass: {
     alignSelf: 'center',
-    padding: spacing.xxxl,
+    padding: spacing.lg,
     borderRadius: radius.sheet,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,

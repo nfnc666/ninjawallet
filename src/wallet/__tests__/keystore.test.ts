@@ -10,6 +10,7 @@ const mockStore = {
   refuseBiometrics: false,
   /** When true, a read that needs the biometric check fails, as a cancel does. */
   faceFails: false,
+  refuseMetadata: false,
   reads: [] as string[],
   deletes: [] as string[],
 };
@@ -25,6 +26,7 @@ jest.mock('expo-secure-store', () => ({
   }),
   setItemAsync: jest.fn(
     async (key: string, value: string, options?: { requireAuthentication?: boolean }) => {
+      if (key === META && mockStore.refuseMetadata) throw new Error('Metadata unavailable');
       if (options?.requireAuthentication === true && mockStore.refuseBiometrics) {
         throw new Error('Biometrics are not available');
       }
@@ -73,6 +75,7 @@ beforeEach(() => {
   mockStore.options.clear();
   mockStore.refuseBiometrics = false;
   mockStore.faceFails = false;
+  mockStore.refuseMetadata = false;
   mockStore.reads = [];
   mockStore.deletes = [];
 });
@@ -81,6 +84,27 @@ beforeEach(() => {
 jest.setTimeout(60_000);
 
 describe('saving and unlocking', () => {
+  it('refuses to replace a wallet on a second submission, including a concurrent one', async () => {
+    const first = saveWallet(PHRASE, PASSCODE);
+    await expect(saveWallet(PHRASE, 'different passcode')).rejects.toThrow(/in progress/);
+    await first;
+    const saved = mockStore.items.get(KEYSTORE);
+    await expect(saveWallet(PHRASE, 'different passcode')).rejects.toThrow(/already has a wallet/);
+    expect(mockStore.items.get(KEYSTORE)).toBe(saved);
+    mockStore.items.delete(META);
+    await expect(saveWallet(PHRASE, 'different passcode')).rejects.toThrow(/already has a wallet/);
+    expect(mockStore.items.get(KEYSTORE)).toBe(saved);
+  });
+
+  it('keeps a saved wallet usable if writing optional settings fails', async () => {
+    mockStore.refuseMetadata = true;
+    const saved = await saveWallet(PHRASE, PASSCODE, { requireAuthentication: true });
+    expect(saved.biometricGate).toBe(false);
+    expect(mockStore.items.has(QUICK)).toBe(false);
+    expect(await hasWallet()).toBe(true);
+    expect((await unlockWallet(PASSCODE)).addresses).toEqual(saved.addresses);
+  });
+
   it('gives back the same phrase and addresses it was given', async () => {
     const saved = await saveWallet(PHRASE, PASSCODE);
     const unlocked = await unlockWallet(PASSCODE);

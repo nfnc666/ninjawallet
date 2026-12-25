@@ -25,6 +25,8 @@ const BRANDS: Record<string, CoinBrand> = {
   BTC: { background: '#F7931A', foreground: '#FFFFFF' },
   ETH: { background: '#627EEA', foreground: '#FFFFFF' },
   SepoliaETH: { background: '#627EEA', foreground: '#FFFFFF' },
+  WETH: { background: '#BC487F', foreground: '#FFFFFF' },
+  DAI: { background: '#D88B16', foreground: '#FFFFFF' },
   POL: { background: '#8247E5', foreground: '#FFFFFF' },
   USDT: { background: '#26A17B', foreground: '#FFFFFF' },
   USDC: { background: '#2775CA', foreground: '#FFFFFF' },
@@ -102,7 +104,17 @@ function CoinGlyph({ symbol, size, color }: { symbol: string; size: number; colo
     return <Text style={[styles.glyph, { fontSize: size * 0.95, color }]}>$</Text>;
   }
 
-  if (symbol === 'ETH' || symbol === 'SepoliaETH') {
+  if (symbol === 'DAI') {
+    return <Text style={[styles.glyph, { fontSize: size, color }]}>Đ</Text>;
+  }
+  if (symbol === 'POL') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path d="M10.5 8 6 5.4 1.5 8v5.2L6 15.8 18 8.2l4.5 2.6V16L18 18.6l-4.5-2.5" stroke={color} strokeWidth={2.1} strokeLinejoin="round" fill="none" />
+      </Svg>
+    );
+  }
+  if (symbol === 'ETH' || symbol === 'WETH' || symbol === 'SepoliaETH') {
     // Ethereum's diamond: two stacked faces, the upper one split down the middle.
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24">

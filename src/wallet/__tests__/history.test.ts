@@ -1,5 +1,6 @@
 import {
   fetchHistory,
+  fetchNfts,
   fetchTokenTransfers,
   formatWhen,
   HistoryUnavailableError,
@@ -115,9 +116,15 @@ describe('fetchHistory', () => {
     await expect(fetchHistory(NETWORKS.sepolia, SELF)).rejects.toThrow(/offline/);
   });
 
-  it('copes with a body that has no items array', async () => {
+  it('reports a malformed response instead of claiming there is no activity', async () => {
     mockFetch({ body: {} });
-    await expect(fetchHistory(NETWORKS.sepolia, SELF)).resolves.toEqual([]);
+    await expect(fetchHistory(NETWORKS.sepolia, SELF)).rejects.toThrow(HistoryUnavailableError);
+  });
+
+  it('asks for both directions and does not report unrelated transfers as income', async () => {
+    mockFetch({ body: { items: [null, tx({ to: { hash: OTHER } }), tx()] } });
+    await expect(fetchHistory(NETWORKS.ethereum, SELF)).resolves.toHaveLength(1);
+    expect((global.fetch as jest.Mock).mock.calls[0][0]).toMatch(/\/transactions$/);
   });
 
   it('honours the requested limit', async () => {
@@ -158,6 +165,19 @@ describe('fetchTokenTransfers', () => {
     total: { value: '2500000' },
     token: { address: USDC },
     ...over,
+  });
+
+  it('recognizes Blockscout v2 field names and checks both contract and wallet', async () => {
+    const item = transfer({ tx_hash: undefined, transaction_hash: '0x123', token: { address_hash: USDC } });
+    mockFetch({ body: { items: [item, { ...item, to: { hash: OTHER } }, { ...item, token: { address_hash: DAI } }] } });
+    await expect(fetchTokenTransfers(NETWORKS.ethereum, SELF, USDC)).resolves.toMatchObject([
+      { hash: '0x123', value: 2_500_000n, direction: 'in' },
+    ]);
+  });
+
+  it('reads collections with the current address_hash field', async () => {
+    mockFetch({ body: { items: [{ id: '42', token: { address_hash: OTHER, name: 'Art' } }] } });
+    await expect(fetchNfts(NETWORKS.ethereum, SELF)).resolves.toMatchObject([{ id: OTHER + ':42', collection: 'Art' }]);
   });
 
   it('reads the token amount, not the transaction value', () => {

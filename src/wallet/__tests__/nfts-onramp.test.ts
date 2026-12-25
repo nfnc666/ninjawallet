@@ -1,10 +1,12 @@
 import { fetchNfts } from '../history';
-import { buildRampUrl, parseRampAmount, rampAvailability, rampEstimate } from '../onramp';
+import { buildRampUrl as providerUrl, parseRampAmount, rampAvailability, rampEstimate } from '../onramp';
 import { NETWORKS } from '../networks';
 
 const OWNER = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
 const CONTRACT = '0x6Fac4D18c912343BF86fa7049364Dd4E424Ab9C0';
 const originalFetch = global.fetch;
+const buildRampUrl = (params: Parameters<typeof providerUrl>[0]) =>
+  providerUrl(params, 'https://provider.example/checkout');
 
 function mockFetch(response: { ok?: boolean; status?: number; body?: unknown }) {
   global.fetch = jest.fn().mockResolvedValue({
@@ -94,6 +96,34 @@ describe('rampAvailability', () => {
   it('is available on mainnet', () => {
     expect(rampAvailability(NETWORKS.ethereum).available).toBe(true);
   });
+
+  it.each(['http://example.com', 'javascript:alert(1)', 'https://example.org?walletAddress=other', 'https://user@provider.example'])(
+    'rejects an unsafe provider %s', (url) => {
+      expect(rampAvailability(NETWORKS.ethereum, url).available).toBe(false);
+      expect(() => providerUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER }, url))
+        .toThrow(/unavailable/i);
+    },
+  );
+
+  it('blocks a testnet handoff even outside the UI', () => {
+    expect(() => buildRampUrl({ side: 'buy', network: NETWORKS.sepolia, address: OWNER }))
+      .toThrow(/unavailable/i);
+  });
+});
+
+describe('Transak public handoff', () => {
+  it('opens the correct public page without disclosing the amount or address', () => {
+    expect(providerUrl({ side: 'buy', network: NETWORKS.base, address: OWNER, amount: 10 }))
+      .toBe('https://transak.com/buy/eth');
+    expect(providerUrl({ side: 'sell', network: NETWORKS.polygon, address: OWNER, amount: 50 }))
+      .toBe('https://transak.com/sell/pol');
+  });
+
+  it('uses the public page even when the old widget host was configured', () => {
+    expect(providerUrl(
+      { side: 'buy', network: NETWORKS.ethereum, address: OWNER }, 'https://global.transak.com',
+    )).toBe('https://transak.com/buy/eth');
+  });
 });
 
 describe('buildRampUrl', () => {
@@ -116,6 +146,20 @@ describe('buildRampUrl', () => {
 });
 
 describe('ramp amounts', () => {
+  it.each(['0,1', 0.1, '.1'])('sends %s without floating-point residue', (amount) => {
+    const url = buildRampUrl({ side: 'sell', network: NETWORKS.base, address: OWNER, amount });
+    expect(new URL(url).searchParams.get('cryptoAmount')).toBe('0.1');
+    expect(new URL(url).searchParams.get('network')).toBe('base');
+    expect(new URL(url).pathname).toBe('/checkout');
+  });
+
+  it('rejects invalid amounts and addresses before any handoff', () => {
+    expect(() => buildRampUrl({ side: 'sell', network: NETWORKS.base, address: OWNER, amount: '0' }))
+      .toThrow(/amount/i);
+    expect(() => buildRampUrl({ side: 'buy', network: NETWORKS.base, address: 'bad' }))
+      .toThrow(/address/i);
+  });
+
   it('starts a purchase at the fiat amount typed, and a sale at the coins typed', () => {
     const buy = buildRampUrl({ side: 'buy', network: NETWORKS.ethereum, address: OWNER, amount: 150 });
     expect(buy).toContain('fiatAmount=150');

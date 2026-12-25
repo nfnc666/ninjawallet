@@ -35,6 +35,9 @@ function mockQuote(body: unknown, status = 200) {
 function goodBody(overrides: Record<string, unknown> = {}) {
   return {
     liquidityAvailable: true,
+    sellAmount: '1000000000000000000',
+    sellToken: ETH.address.toLowerCase(),
+    buyToken: USDC.address.toLowerCase(),
     buyAmount: '3200000000',
     minBuyAmount: '3168000000',
     transaction: { to: SPENDER, data: '0xdeadbeef', value: '1000000000000000000', gas: '250000' },
@@ -148,6 +151,49 @@ describe('quote parsing', () => {
     const quote = await withKey(goodBody());
     expect(quote.buyAmount).toBe(3_200_000_000n);
     expect(quote.minBuyAmount).toBe(3_168_000_000n);
+    expect(quote.networkId).toBe('ethereum');
+    expect(quote.taker).toBe(TAKER);
+    const query = new URL((global.fetch as jest.Mock).mock.calls[0]?.[0]).searchParams;
+    expect(query.get('wrapUnwrapMode')).toBe('settler');
+    expect(query.get('slippagePpm')).toBe('10000');
+  });
+
+  it.each([
+    { sellAmount: '1' },
+    { chainId: 8453 },
+    { buyToken: ETH.address },
+    { sellToken: USDC.address },
+    { buyToken: undefined },
+  ])('rejects a mismatched route %p', async (changes) => {
+    await expect(withKey(goodBody(changes))).rejects.toThrow(/does not match/i);
+  });
+
+  it.each(['0', '1000000000000000001', 'not a number', Number.MAX_SAFE_INTEGER + 1])(
+    'rejects a native value of %s instead of the sell amount', async (value) => {
+      const transaction = { ...goodBody().transaction, value };
+      await expect(withKey(goodBody({ transaction }))).rejects.toThrow(/transaction value/i);
+    },
+  );
+
+  it('rejects an extra ETH payment during an ERC-20 sale', async () => {
+    await expect(withKey(goodBody({ sellToken: USDC.address, buyToken: ETH.address }),
+      200, { sellToken: USDC, buyToken: ETH })).rejects.toThrow(/transaction value/i);
+  });
+
+  it('rejects a balance issue before asking for an approval', async () => {
+    await expect(withKey(goodBody({
+      issues: { balance: { actual: '0' } },
+    }))).rejects.toThrow(/not enough/i);
+  });
+
+  it('rejects a zero floor and slippage above the selected limit', async () => {
+    await expect(withKey(goodBody({ minBuyAmount: '0' }))).rejects.toThrow(/inconsistent/i);
+    await expect(withKey(goodBody({ minBuyAmount: '3100000000' }))).rejects.toThrow(/slippage/i);
+  });
+
+  it('requires transaction data before offering a quote', async () => {
+    const transaction = { ...goodBody().transaction, data: '0x' };
+    await expect(withKey(goodBody({ transaction }))).rejects.toThrow(/transaction data/i);
   });
 
   it('refuses a quote whose floor exceeds its expected output', async () => {
@@ -195,18 +241,24 @@ describe('quote parsing', () => {
 
   it('treats a missing gas figure as absent rather than zero', async () => {
     const quote = await withKey(goodBody({
-      transaction: { to: SPENDER, data: '0x00', value: '0', gas: null },
+      transaction: { ...goodBody().transaction, gas: null },
     }));
     expect(quote.transaction.gas).toBeNull();
   });
 
   it('reports an allowance the taker still needs to grant on an ERC-20 sell', async () => {
     const quote = await withKey(
-      goodBody({ issues: { allowance: { actual: '0', spender: SPENDER } } }),
+      goodBody({
+        sellToken: USDC.address,
+        buyToken: ETH.address,
+        transaction: { ...goodBody().transaction, value: '0' },
+        issues: { allowance: { actual: '1', spender: SPENDER } },
+      }),
       200,
       { sellToken: USDC, buyToken: ETH },
     );
     expect(quote.allowanceTarget).toBe(SPENDER);
+    expect(quote.allowanceShortfall).toBe(quoteArgs.sellAmount - 1n);
     expect(needsApproval(quote)).toBe(true);
   });
 
@@ -262,6 +314,11 @@ describe('token amounts', () => {
 
   it('accepts a comma as the decimal separator', () => {
     expect(parseTokenAmount('1,5', USDC)).toBe(1_500_000n);
+  });
+
+  it('rejects zero and excessive precision without exposing internal errors', () => {
+    expect(() => parseTokenAmount('0', USDC)).toThrow(/greater than zero/i);
+    expect(() => parseTokenAmount('0.0000001', USDC)).toThrow(/6 decimals/i);
   });
 
   it.each(['', 'abc', '1.2.3', '-1', '1e6'])('rejects %p', (input) => {

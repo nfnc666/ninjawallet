@@ -1,4 +1,6 @@
-import { parsePaymentCode, UnreadablePaymentCodeError } from '../paymentUri';
+import { NETWORKS } from '../networks';
+import { evmReceiveCode, parsePaymentCode, UnreadablePaymentCodeError } from '../paymentUri';
+import { findToken, isNativeToken, tokensForNetwork } from '../tokens';
 
 const EVM = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94';
 const BTC = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
@@ -31,6 +33,34 @@ describe('bare addresses', () => {
 });
 
 describe('EIP-681', () => {
+  it('round trips the native and token receive codes on every supported chain', () => {
+    for (const network of Object.values(NETWORKS)) {
+      expect(parsePaymentCode(evmReceiveCode(EVM, network))).toEqual({
+        chain: 'evm', chainId: network.chainId, tokenSymbol: null, address: EVM, amount: null,
+      });
+      for (const token of tokensForNetwork(network.id).filter((item) => !isNativeToken(item))) {
+        const code = evmReceiveCode(EVM, network, token);
+        expect(parsePaymentCode(code)).toEqual({
+          chain: 'evm', chainId: network.chainId, tokenSymbol: token.symbol, address: EVM, amount: null,
+        });
+        expect(parsePaymentCode(code + '&uint256=25e' + (token.decimals - 1)).amount).toBe('2.5');
+      }
+    }
+  });
+
+  it('rejects contract ambiguity and conflicting amounts', () => {
+    const token = findToken('ethereum', 'USDC');
+    const code = evmReceiveCode(EVM, NETWORKS.ethereum, token);
+    for (const invalid of [
+      code.replace('@1/', '@8453/'), code.replace('/transfer', '/approve'),
+      code.replace('/transfer', ''), code + '&value=12', code + '&uint256=-1',
+      code + '&address=' + EVM, code + '&uint256=1&uint256=2',
+      `ethereum:${EVM}@1@10`, `ethereum:${EVM}@`, `ethereum:${EVM}@1e1`,
+    ]) {
+      expect(() => parsePaymentCode(invalid)).toThrow(UnreadablePaymentCodeError);
+    }
+  });
+
   it('reads an address with a scheme', () => {
     expect(parsePaymentCode(`ethereum:${EVM}`)).toMatchObject({ chain: 'evm', address: EVM });
   });
@@ -100,6 +130,15 @@ describe('EIP-681', () => {
 });
 
 describe('BIP-21', () => {
+  it('rejects ambiguous amounts, unsupported required fields and broken checksums', () => {
+    for (const invalid of [
+      `${BTC}?amount=2&amount=3`, `${BTC}?amount=0.000000001`,
+      `${BTC}?req-future=true`, BTC.slice(0, -1) + 'x',
+    ]) {
+      expect(() => parsePaymentCode('bitcoin:' + invalid)).toThrow(UnreadablePaymentCodeError);
+    }
+  });
+
   it('reads an address with a scheme', () => {
     expect(parsePaymentCode(`bitcoin:${BTC}`)).toMatchObject({ chain: 'bitcoin', address: BTC });
   });

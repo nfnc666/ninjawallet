@@ -8,17 +8,23 @@
  * finishes or is abandoned.
  */
 
-let draftPhrase: string | null = null;
+type Stage = 'backup' | 'verified' | 'restore';
+let draft: { phrase: string; stage: Stage } | null = null;
 
-export function setDraftPhrase(phrase: string): void {
-  draftPhrase = phrase;
+export function setDraftPhrase(phrase: string, stage: Stage = 'verified'): void {
+  draft = { phrase, stage };
 }
 
 /** Returns the pending phrase, or null when onboarding is not in progress. */
 export function getDraftPhrase(): string | null {
-  return draftPhrase;
+  return draft?.phrase ?? null;
+}
+
+/** A link to the passcode screen must not skip the backup check. */
+export function getReadyDraft() {
+  return draft?.stage === 'backup' ? null : draft;
 }
 
 export function clearDraftPhrase(): void {
-  draftPhrase = null;
+  draft = null;
 }

@@ -10,6 +10,7 @@ import React, {
 import { AppState, type AppStateStatus } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
+import { chooseBitcoinService } from './bitcoinService';
 import type { DerivedAddresses } from './derivation';
 import {
   deleteWallet as deleteStoredWallet,
@@ -22,9 +23,11 @@ import {
   unlockWithBiometrics,
   WalletWipedError,
   type SaveOptions,
+  type UnlockedWallet,
 } from './keystore';
 import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from './currency';
 import { DEFAULT_NETWORK_ID, NETWORKS, type NetworkConfig, type NetworkId } from './networks';
+import { clearScannedPayment } from './scanResult';
 
 const NETWORK_PREF_KEY = 'ninjawallet.network.v1';
 const CURRENCY_PREF_KEY = 'ninjawallet.currency.v1';
@@ -109,6 +112,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // The phrase lives in a ref, not state: it must never be a render input, so
   // it cannot leak into a devtools snapshot or an error boundary's props dump.
   const phraseRef = useRef<string | null>(null);
+  // An async biometric prompt or passcode check may finish after a lock or
+  // erase. Never let an old result reopen the session.
+  const session = useRef(0);
   const backgroundedAt = useRef<number | null>(null);
 
   useEffect(() => {
@@ -129,7 +135,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setFaceUnlockState(meta?.quickUnlock === true);
         setAutoWipeState(meta?.autoWipe === true);
 
-        if (savedNetwork !== null && savedNetwork in NETWORKS) {
+        if (exists && savedNetwork !== null && Object.hasOwn(NETWORKS, savedNetwork)) {
           setNetworkId(savedNetwork as NetworkId);
         }
         if (savedCurrency !== null && isCurrencyCode(savedCurrency)) {
@@ -156,7 +162,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [loadNonce]);
 
   const lock = useCallback(() => {
+    session.current++;
+    clearScannedPayment();
     phraseRef.current = null;
+    setAddresses(null);
     setStatus((current) => (current === 'unlocked' ? 'locked' : current));
   }, []);
 
@@ -166,7 +175,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       if (next === 'active') {
         const since = backgroundedAt.current;
         backgroundedAt.current = null;
-        if (since !== null && Date.now() - since >= AUTO_LOCK_MS) lock();
+        const now = Date.now();
+        if (since !== null && (now < since || now - since >= AUTO_LOCK_MS)) lock();
       } else if (next === 'background' || next === 'inactive') {
         backgroundedAt.current ??= Date.now();
       }
@@ -178,19 +188,28 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const createWallet = useCallback(
     async (phrase: string, passcode: string, options?: SaveOptions) => {
+      if (status !== 'no-wallet') throw new Error('Wallet setup is unavailable.');
+      const started = session.current;
       const saved = await saveWallet(phrase, passcode, options);
-      phraseRef.current = phrase;
-      setAddresses(saved.addresses);
       setBiometricGate(saved.biometricGate);
       setFaceUnlockState(saved.biometricGate);
-      setStatus('unlocked');
+      if (session.current === started) {
+        phraseRef.current = phrase;
+        setAddresses(saved.addresses);
+        setStatus('unlocked');
+      } else {
+        setStatus('locked');
+      }
       return { biometricGate: saved.biometricGate };
     },
-    [],
+    [status],
   );
 
   /** The wallet erased itself: the session has to forget it too. */
   const afterWipe = useCallback(() => {
+    chooseBitcoinService('mempool.space');
+    session.current++;
+    clearScannedPayment();
     phraseRef.current = null;
     setAddresses(null);
     setBiometricGate(null);
@@ -201,32 +220,33 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setStatus('no-wallet');
   }, []);
 
-  const unlock = useCallback(async (passcode: string) => {
-    let unlocked;
+  const openSession = useCallback(async (check: () => Promise<UnlockedWallet>) => {
+    const started = session.current;
+    let unlocked: UnlockedWallet;
     try {
-      unlocked = await unlockWallet(passcode);
+      unlocked = await check();
     } catch (caught) {
       if (caught instanceof WalletWipedError) afterWipe();
       throw caught;
     }
-    const { phrase, addresses: derived } = unlocked;
-    phraseRef.current = phrase;
-    setAddresses(derived);
-    setStatus('unlocked');
-    // A wallet from an older build is moved to Face ID unlock by this.
+    // A passcode unlock may have migrated the biometric settings.
     const meta = await readWalletMeta().catch(() => null);
+    if (session.current !== started) throw new Error('Session expired. Unlock again.');
     if (meta !== null) {
       setBiometricGate(meta.biometricGate);
       setFaceUnlockState(meta.quickUnlock);
     }
+    phraseRef.current = unlocked.phrase;
+    setAddresses(unlocked.addresses);
+    setStatus('unlocked');
   }, [afterWipe]);
 
-  const unlockWithFace = useCallback(async () => {
-    const { phrase, addresses: derived } = await unlockWithBiometrics();
-    phraseRef.current = phrase;
-    setAddresses(derived);
-    setStatus('unlocked');
-  }, []);
+  const unlock = useCallback(
+    (passcode: string) => openSession(() => unlockWallet(passcode)),
+    [openSession],
+  );
+
+  const unlockWithFace = useCallback(() => openSession(unlockWithBiometrics), [openSession]);
 
   const setFaceUnlock = useCallback(async (enabled: boolean, passcode?: string) => {
     let on;
@@ -242,24 +262,21 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [afterWipe]);
 
   const forgetWallet = useCallback(async () => {
-    await deleteStoredWallet();
+    // A partial deletion must never leave a signing session behind.
+    session.current++;
     phraseRef.current = null;
-    setAddresses(null);
-    setBiometricGate(null);
-    setFaceUnlockState(false);
-    setAutoWipeState(false);
-    // Back to the testnet default. A wallet created after an erase must not
-    // inherit mainnet from the one before it: the app ships on a testnet on
-    // purpose, and that has to hold for every new wallet, not only the first.
-    setNetworkId(DEFAULT_NETWORK_ID);
-    await SecureStore.deleteItemAsync(NETWORK_PREF_KEY).catch(() => undefined);
-    setStatus('no-wallet');
-  }, []);
+    try {
+      await deleteStoredWallet();
+      afterWipe();
+    } catch (caught) {
+      lock();
+      throw caught;
+    }
+  }, [afterWipe, lock]);
 
   const setNetwork = useCallback(async (id: NetworkId) => {
     setNetworkId(id);
-    // Best effort. If it cannot be saved, the next launch falls back to the
-    // testnet default, which is the safe direction to fail in.
+    // A failed write leaves the last saved selection on the next launch.
     await SecureStore.setItemAsync(NETWORK_PREF_KEY, id).catch(() => undefined);
   }, []);
 

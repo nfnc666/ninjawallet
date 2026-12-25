@@ -75,7 +75,7 @@ export async function fetchHistory(
   limit = 25,
 ): Promise<HistoryEntry[]> {
   const base = HISTORY_API_OVERRIDE ?? network.historyApiUrl;
-  const url = `${base}/addresses/${address}/transactions?filter=to%20%7C%20from`;
+  const url = `${base}/addresses/${address}/transactions`;
 
   let response: Response;
   try {
@@ -95,7 +95,8 @@ export async function fetchHistory(
   }
 
   const body = (await response.json()) as { items?: BlockscoutTx[] } | null;
-  const items = Array.isArray(body?.items) ? body.items : [];
+  if (!Array.isArray(body?.items)) throw new HistoryUnavailableError('Invalid response from explorer.');
+  const items = body.items.filter((item) => item && typeof item === 'object');
   const self = toAddress(address);
 
   return items
@@ -113,11 +114,11 @@ function toEntry(item: BlockscoutTx, self: string | null): HistoryEntry | null {
   const to = toAddress(item.to?.hash);
 
   // Contract creations have no `to`; nothing useful to show for them here.
-  if (to === null && from === null) return null;
+  if (self === null || (to !== self && from !== self)) return null;
 
   let direction: TransferDirection = 'in';
-  if (self !== null && from === self && to === self) direction = 'self';
-  else if (self !== null && from === self) direction = 'out';
+  if (from === self && to === self) direction = 'self';
+  else if (from === self) direction = 'out';
 
   const timestampValue =
     typeof item.timestamp === 'string' ? new Date(item.timestamp) : null;
@@ -136,12 +137,13 @@ function toEntry(item: BlockscoutTx, self: string | null): HistoryEntry | null {
 }
 
 interface BlockscoutTokenTransfer {
+  transaction_hash?: unknown;
   tx_hash?: unknown;
   timestamp?: unknown;
   from?: { hash?: unknown } | null;
   to?: { hash?: unknown } | null;
   total?: { value?: unknown } | null;
-  token?: { address?: unknown } | null;
+  token?: { address_hash?: unknown; address?: unknown } | null;
 }
 
 /**
@@ -185,23 +187,25 @@ export async function fetchTokenTransfers(
   }
 
   const body = (await response.json()) as { items?: BlockscoutTokenTransfer[] } | null;
-  const items = Array.isArray(body?.items) ? body.items : [];
+  if (!Array.isArray(body?.items)) throw new HistoryUnavailableError('Invalid response from explorer.');
+  const items = body.items.filter((item) => item && typeof item === 'object');
   const self = toAddress(address);
 
   return items
     .map((item): HistoryEntry | null => {
-      const hash = typeof item.tx_hash === 'string' ? item.tx_hash : null;
+      const hash = item.transaction_hash ?? item.tx_hash;
       const value = toBigInt(item.total?.value);
-      const token = toAddress(item.token?.address);
-      if (hash === null || value === null) return null;
-      if (wanted !== null && token !== wanted) return null;
+      const token = toAddress(item.token?.address_hash ?? item.token?.address);
+      if (typeof hash !== 'string' || !hash || value === null) return null;
+      if (wanted === null || token !== wanted) return null;
 
       const from = toAddress(item.from?.hash);
       const to = toAddress(item.to?.hash);
 
+      if (self === null || (to !== self && from !== self)) return null;
       let direction: TransferDirection = 'in';
-      if (self !== null && from === self && to === self) direction = 'self';
-      else if (self !== null && from === self) direction = 'out';
+      if (from === self && to === self) direction = 'self';
+      else if (from === self) direction = 'out';
 
       const timestamp = typeof item.timestamp === 'string' ? new Date(item.timestamp) : null;
 
@@ -254,7 +258,7 @@ export interface NftItem {
 
 interface BlockscoutNft {
   id?: unknown;
-  token?: { address?: unknown; name?: unknown; symbol?: unknown; type?: unknown } | null;
+  token?: { address_hash?: unknown; address?: unknown; name?: unknown; symbol?: unknown; type?: unknown } | null;
   metadata?: { name?: unknown; image?: unknown; image_url?: unknown } | null;
   image_url?: unknown;
 }
@@ -304,12 +308,13 @@ export async function fetchNfts(
   }
 
   const body = (await response.json()) as { items?: BlockscoutNft[] } | null;
-  const items = Array.isArray(body?.items) ? body.items : [];
+  if (!Array.isArray(body?.items)) throw new HistoryUnavailableError('Invalid response from explorer.');
+  const items = body.items.filter((item) => item && typeof item === 'object');
 
   return items
     .map((item): NftItem | null => {
       const tokenId = typeof item.id === 'string' ? item.id : null;
-      const contract = toAddress(item.token?.address);
+      const contract = toAddress(item.token?.address_hash ?? item.token?.address);
       if (tokenId === null || contract === null) return null;
 
       const collection =

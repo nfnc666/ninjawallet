@@ -1,8 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Animated,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -29,6 +28,7 @@ import {
   type SweepSource,
 } from '@/wallet/bitcoinSweep';
 import { formatAmount } from '@/wallet/chain';
+import { openExternal } from '@/wallet/openExternal';
 import { takeScannedKey } from '@/wallet/scanResult';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -61,6 +61,7 @@ export default function ImportBitcoin() {
   const [pending, setPending] = useState(0n);
   const [txid, setTxid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const active = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [rejections, setRejections] = useState(0);
 
@@ -82,7 +83,8 @@ export default function ImportBitcoin() {
   };
 
   const handleFind = async () => {
-    if (to === null) return;
+    if (to === null || active.current) return;
+    active.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -93,6 +95,9 @@ export default function ImportBitcoin() {
           fetchFeeRates(),
         ]);
         setPending(found.pending);
+        if (found.pending > 0n && !found.inputs.length) {
+          throw new Error('Bitcoin is still unconfirmed. Keep the key and try again after confirmation.');
+        }
         setPlan(planSweep({ inputs: found.inputs, to, feeRate: rates.normal }));
         setStage('review');
       } finally {
@@ -101,12 +106,14 @@ export default function ImportBitcoin() {
     } catch (caught) {
       fail(caught, 'Could not read that key.');
     } finally {
+      active.current = false;
       setBusy(false);
     }
   };
 
   const handleMove = async () => {
-    if (plan === null || to === null) return;
+    if (plan === null || to === null || active.current) return;
+    active.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -117,31 +124,45 @@ export default function ImportBitcoin() {
         to,
         fetchRawTransaction,
       });
-      setTxid(await broadcast(signed.hex));
+      setTxid(await broadcast(signed.hex, signed.txid));
       setKey('');
       setStage('sent');
       hapticSuccess();
     } catch (caught) {
       fail(caught, 'The transaction was not sent.');
     } finally {
+      active.current = false;
       setBusy(false);
     }
   };
 
   const paste = async () => {
-    const text = await Clipboard.getStringAsync();
-    if (text.trim() === '') return;
-    setKey(text.trim());
-    setError(null);
-    // A new key makes the reviewed plan another key's plan.
+    if (active.current) return;
+    active.current = true;
+    setBusy(true);
+    setKey('');
     setStage('enter');
     setPlan(null);
-    // The clipboard is readable by other apps; do not leave a key in it.
-    await Clipboard.setStringAsync('');
+    try {
+      const text = (await Clipboard.getStringAsync()).trim();
+      // Never remove unrelated clipboard contents on an accidental paste.
+      decodePrivateKey(text).fill(0);
+      setKey(text);
+      setError(null);
+      try {
+        await Clipboard.setStringAsync('');
+      } catch {
+        setError('Clear the private key from the clipboard manually.');
+      }
+    } catch (caught) {
+      fail(caught, 'Could not read the clipboard. Try scanning the key.');
+    } finally {
+      active.current = false;
+      setBusy(false);
+    }
   };
 
   if (stage === 'sent' && txid !== null) {
-    const sweptAll = plan === null || plan.leftBehind.count === 0;
     return (
       <ScreenBackground>
         <ScreenHeader title="Add Bitcoin" showBack={false} />
@@ -151,16 +172,14 @@ export default function ImportBitcoin() {
           </Pop>
           <Text style={styles.doneTitle}>On its way</Text>
           <Text style={styles.doneBody}>
-            {sweptAll
-              ? 'Everything on that key is moving to your wallet. Once it confirms, the old key ' +
-                'holds nothing, so it no longer matters who else has seen it.'
-              : 'The coins worth moving are on their way to your wallet. Some remain on the old ' +
-                'key, too small to move at this fee, so keep treating that key as secret.'}
+            The reviewed transfer is awaiting confirmation. Keep the original key private.
+            {pending > 0n ? ' Check again once the remaining coins confirm.' : ''}
+            {plan && plan.leftBehind.count > 0 ? ' Small coins remain on the original key.' : ''}
           </Text>
           <Button
             label="View on explorer"
             variant="ghost"
-            onPress={() => Linking.openURL(bitcoinExplorer.tx(txid))}
+            onPress={() => openExternal(bitcoinExplorer.tx(txid))}
           />
         </View>
         <View style={styles.footer}>
@@ -208,12 +227,14 @@ export default function ImportBitcoin() {
           contentContainerStyle={styles.body}
           keyboardShouldPersistTaps="handled"
         >
-          <Hero />
+          {stage === 'enter' ? <Hero /> : null}
 
           <Rise delay={120} style={styles.copy}>
-            <Text style={styles.headline}>Add BTC</Text>
+            <Text style={styles.headline}>{stage === 'enter' ? 'Add BTC' : 'Review import'}</Text>
             <Text style={styles.subhead}>
-              Paste a BTC private key or scan a QR code to move BTC into Ninja Wallet.
+              {stage === 'enter'
+                ? 'Paste a BTC private key or scan a QR code to move BTC into Ninja Wallet.'
+                : 'Check the amount, fee and destination before moving your coins.'}
             </Text>
           </Rise>
 
@@ -222,6 +243,7 @@ export default function ImportBitcoin() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Paste private key"
+                disabled={busy}
                 onPress={paste}
                 style={styles.fieldText}
               >
@@ -235,6 +257,7 @@ export default function ImportBitcoin() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Scan a private key"
+                disabled={busy}
                 hitSlop={12}
                 onPress={() => router.push({ pathname: '/scan', params: { chain: 'key' } })}
               >
@@ -249,6 +272,8 @@ export default function ImportBitcoin() {
             <Rise>
               <Card style={styles.review}>
                 <Text style={styles.reviewTitle}>Found on this key</Text>
+                <Text style={styles.rowLabel}>Destination · Bitcoin mainnet</Text>
+                <Text style={styles.fieldValue} selectable>{to}</Text>
                 {bySource.map((entry) => (
                   <Row
                     key={entry.source}
@@ -271,9 +296,8 @@ export default function ImportBitcoin() {
                     again once it has confirmed.
                   </Text>
                 ) : null}
-                <Text style={styles.reviewNote}>
-                  Everything goes to your Bitcoin address in one transaction. It cannot be undone.
-                </Text>
+                <Text style={styles.reviewNote}>The transfer cannot be reversed.</Text>
+                <Button label={`Move ${btc(plan.amount)}`} loading={busy} onPress={handleMove} />
               </Card>
             </Rise>
           ) : (
@@ -288,10 +312,8 @@ export default function ImportBitcoin() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <View style={styles.footer}>
-        {stage === 'review' && plan !== null ? (
-          <Button label={`Move ${btc(plan.amount)}`} loading={busy} onPress={handleMove} />
-        ) : (
+      {stage === 'enter' ? (
+        <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: key.trim() === '' || busy }}
@@ -303,8 +325,8 @@ export default function ImportBitcoin() {
               {busy ? 'Looking for coins…' : 'Import'}
             </Text>
           </Pressable>
-        )}
-      </View>
+        </View>
+      ) : null}
     </ScreenBackground>
   );
 }

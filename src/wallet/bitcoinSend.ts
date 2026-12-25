@@ -1,7 +1,8 @@
 import * as btc from '@scure/btc-signer';
 import { HDNodeWallet, getBytes } from 'ethers';
 
-import { BITCOIN_API_URL, BitcoinUnavailableError } from './bitcoin';
+import { bitcoinRequest, getBitcoinJson as request, BitcoinUnavailableError } from './bitcoin';
+import { bitcoinHost } from './bitcoinService';
 import { paths } from './derivation';
 
 /**
@@ -107,9 +108,11 @@ export async function fetchUtxos(address: string): Promise<Utxo[]> {
   // in a URL path: only base58 or bech32 characters get through.
   if (!isBitcoinAddress(address)) throw new BitcoinUnavailableError('Not a Bitcoin mainnet address.');
   const body = await request(`/address/${address.trim()}/utxo`);
-  const items = Array.isArray(body) ? body : [];
+  if (!Array.isArray(body)) {
+    throw new BitcoinUnavailableError('The explorer did not return spendable Bitcoin outputs.');
+  }
 
-  return items
+  return body
     .map((item: Record<string, unknown> | null): Utxo | null => {
       const txid = typeof item?.txid === 'string' && /^[0-9a-f]{64}$/i.test(item.txid) ? item.txid : null;
       const vout = typeof item?.vout === 'number' && Number.isInteger(item.vout) ? item.vout : null;
@@ -134,14 +137,16 @@ function validRate(value: unknown): number | null {
  * never invented: with neither answer, this throws.
  */
 export async function fetchFeeRates(): Promise<FeeRates> {
-  try {
-    const body = (await request('/v1/fees/recommended')) as Record<string, unknown> | null;
-    const fast = validRate(body?.fastestFee);
-    const normal = validRate(body?.halfHourFee);
-    const slow = validRate(body?.hourFee);
-    if (fast !== null && normal !== null && slow !== null) return clampRates({ fast, normal, slow });
-  } catch {
-    // Fall through to the Esplora endpoint.
+  if (bitcoinHost() === 'mempool.space') {
+    try {
+      const body = (await request('/v1/fees/recommended')) as Record<string, unknown> | null;
+      const fast = validRate(body?.fastestFee);
+      const normal = validRate(body?.halfHourFee);
+      const slow = validRate(body?.hourFee);
+      if (fast !== null && normal !== null && slow !== null) return clampRates({ fast, normal, slow });
+    } catch {
+      // Fall through to the Esplora endpoint on the same host.
+    }
   }
 
   const body = (await request('/fee-estimates')) as Record<string, unknown> | null;
@@ -307,18 +312,7 @@ export function signSpend(params: {
 export async function fetchRawTransaction(txid: string): Promise<Uint8Array> {
   if (!/^[0-9a-f]{64}$/i.test(txid)) throw new Error('Not a transaction id.');
 
-  let response: Response;
-  try {
-    response = await fetch(`${BITCOIN_API_URL}/tx/${txid}/hex`);
-  } catch (caught) {
-    throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
-    );
-  }
-  if (!response.ok)
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
-
-  const hex = (await response.text()).trim();
+  const hex = (await bitcoinRequest(`/tx/${txid}/hex`, (response) => response.text())).trim();
   if (!/^([0-9a-f]{2})+$/i.test(hex)) {
     throw new BitcoinUnavailableError('The explorer returned something that is not a transaction.');
   }
@@ -373,48 +367,16 @@ export async function verifyCoins(
 }
 
 /** Broadcasts a signed transaction and returns its id. */
-export async function broadcast(hex: string): Promise<string> {
-  if (!/^[0-9a-f]+$/i.test(hex)) throw new Error('Not a serialised transaction.');
+export async function broadcast(hex: string, expectedId: string): Promise<string> {
+  if (!/^([0-9a-f]{2})+$/i.test(hex)) throw new Error('Not a serialised transaction.');
 
-  let response: Response;
-  try {
-    response = await fetch(`${BITCOIN_API_URL}/tx`, {
-      method: 'POST',
-      headers: { 'content-type': 'text/plain' },
-      body: hex,
-    });
-  } catch (caught) {
-    throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
-    );
+  const text = await bitcoinRequest('/tx', (response) => response.text(), {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: hex,
+  });
+  if (!/^[0-9a-f]{64}$/i.test(text.trim()) || text.trim().toLowerCase() !== expectedId.toLowerCase()) {
+    throw new BitcoinUnavailableError('Unverified transaction ID. Check Bitcoin activity before trying again.');
   }
-
-  const text = (await response.text()).trim();
-  if (!response.ok) {
-    // The node's own reason — "min relay fee not met", "bad-txns-inputs-
-    // missingorspent" — is the useful part, so it is passed on.
-    throw new BitcoinUnavailableError(`The network rejected the transaction: ${text || response.status}`);
-  }
-  if (!/^[0-9a-f]{64}$/i.test(text)) {
-    throw new BitcoinUnavailableError('The explorer accepted the transaction but returned no id.');
-  }
-  return text;
-}
-
-async function request(path: string): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await fetch(`${BITCOIN_API_URL}${path}`, { headers: { accept: 'application/json' } });
-  } catch (caught) {
-    throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
-    );
-  }
-  if (response.status === 429) {
-    throw new BitcoinUnavailableError('Bitcoin explorer is rate limiting. Try again shortly.');
-  }
-  if (!response.ok) {
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
-  }
-  return response.json();
+  return expectedId;
 }
