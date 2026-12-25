@@ -1,5 +1,6 @@
 import { DEFAULT_CURRENCY, findCurrency, type CurrencyCode } from './currency';
 import type { NetworkConfig } from './networks';
+import { numberLocale, t } from '@/i18n';
 
 /**
  * Spot prices in the display currency.
@@ -73,10 +74,10 @@ export async function fetchPrices(
 
   const response = await fetch(url, { headers });
   if (response.status === 429) {
-    throw new PriceUnavailableError('Price service is rate limiting. Try again shortly.');
+    throw new PriceUnavailableError(t('Price service is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new PriceUnavailableError(`Price service returned ${response.status}.`);
+    throw new PriceUnavailableError(t('Price service returned {status}.', { status: response.status }));
   }
 
   const body = (await response.json()) as Record<string, Record<string, number> | undefined>;
@@ -196,7 +197,7 @@ export function formatFiat(value: number, currency: CurrencyCode = DEFAULT_CURRE
   if (!Number.isFinite(value)) return '—';
   const fractionDigits = value !== 0 && Math.abs(value) < 1 ? 4 : 2;
   const code = findCurrency(currency)?.label ?? 'USD';
-  return value.toLocaleString('en-US', {
+  return value.toLocaleString(numberLocale(), {
     style: 'currency',
     currency: code,
     minimumFractionDigits: fractionDigits,

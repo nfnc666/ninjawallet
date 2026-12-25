@@ -33,30 +33,42 @@ function LockGuard() {
   return null;
 }
 
+/**
+ * The screens, rebuilt whenever the language changes: text is looked up while
+ * a screen renders, so a fresh render is what makes every screen follow.
+ */
+function Screens() {
+  const { language } = useWallet();
+  return (
+    <Stack
+      key={language}
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+        animation: 'slide_from_right',
+      }}
+    >
+      {/* The gate and the two shells cross-fade: moving between "locked"
+          and "unlocked" is a change of state, not a step deeper in. */}
+      <Stack.Screen name="index" options={{ animation: 'fade' }} />
+      <Stack.Screen name="(onboarding)/intro" options={{ animation: 'fade' }} />
+      <Stack.Screen name="(onboarding)/welcome" options={{ animation: 'fade' }} />
+      <Stack.Screen name="(onboarding)/unlock" options={{ animation: 'fade' }} />
+      <Stack.Screen name="(wallet)" options={{ animation: 'fade' }} />
+      <Stack.Screen name="send/[symbol]" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="receive/[symbol]" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="buy" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
+    </Stack>
+  );
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <WalletProvider>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.background },
-            animation: 'slide_from_right',
-          }}
-        >
-          {/* The gate and the two shells cross-fade: moving between "locked"
-              and "unlocked" is a change of state, not a step deeper in. */}
-          <Stack.Screen name="index" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(onboarding)/intro" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(onboarding)/welcome" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(onboarding)/unlock" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(wallet)" options={{ animation: 'fade' }} />
-          <Stack.Screen name="send/[symbol]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="receive/[symbol]" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="buy" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="scan" options={{ presentation: 'modal' }} />
-        </Stack>
+        <Screens />
         <LockGuard />
         <PrivacyShield />
       </WalletProvider>

@@ -33,14 +33,15 @@ import { takeScannedKey } from '@/wallet/scanResult';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { hapticError, hapticSuccess } from '@/motion/haptics';
+import { t, msg } from '@/i18n';
 
 type Stage = 'enter' | 'review' | 'sent';
 
 const SOURCE_NAMES: Record<SweepSource, string> = {
-  p2wpkh: 'SegWit (bc1q…)',
-  'p2sh-p2wpkh': 'Wrapped SegWit (3…)',
-  p2pkh: 'Legacy (1…)',
-  p2tr: 'Taproot (bc1p…)',
+  p2wpkh: msg('SegWit (bc1q…)'),
+  'p2sh-p2wpkh': msg('Wrapped SegWit (3…)'),
+  p2pkh: msg('Legacy (1…)'),
+  p2tr: msg('Taproot (bc1p…)'),
 };
 
 /**
@@ -99,7 +100,7 @@ export default function ImportBitcoin() {
         privateKey.fill(0);
       }
     } catch (caught) {
-      fail(caught, 'Could not read that key.');
+      fail(caught, t('Could not read that key.'));
     } finally {
       setBusy(false);
     }
@@ -122,7 +123,7 @@ export default function ImportBitcoin() {
       setStage('sent');
       hapticSuccess();
     } catch (caught) {
-      fail(caught, 'The transaction was not sent.');
+      fail(caught, t('The transaction was not sent.'));
     } finally {
       setBusy(false);
     }
@@ -144,27 +145,25 @@ export default function ImportBitcoin() {
     const sweptAll = plan === null || plan.leftBehind.count === 0;
     return (
       <ScreenBackground>
-        <ScreenHeader title="Add Bitcoin" showBack={false} />
+        <ScreenHeader title={t('Add Bitcoin')} showBack={false} />
         <View style={styles.done}>
           <Pop>
             <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
           </Pop>
-          <Text style={styles.doneTitle}>On its way</Text>
+          <Text style={styles.doneTitle}>{t('On its way')}</Text>
           <Text style={styles.doneBody}>
             {sweptAll
-              ? 'Everything on that key is moving to your wallet. Once it confirms, the old key ' +
-                'holds nothing, so it no longer matters who else has seen it.'
-              : 'The coins worth moving are on their way to your wallet. Some remain on the old ' +
-                'key, too small to move at this fee, so keep treating that key as secret.'}
+              ? t('Everything on that key is moving to your wallet. Once it confirms, the old key holds nothing, so it no longer matters who else has seen it.')
+              : t('The coins worth moving are on their way to your wallet. Some remain on the old key, too small to move at this fee, so keep treating that key as secret.')}
           </Text>
           <Button
-            label="View on explorer"
+            label={t('View on explorer')}
             variant="ghost"
             onPress={() => Linking.openURL(bitcoinExplorer.tx(txid))}
           />
         </View>
         <View style={styles.footer}>
-          <Button label="Done" onPress={() => router.replace('/coin/BTC')} />
+          <Button label={t('Done')} onPress={() => router.replace('/coin/BTC')} />
         </View>
       </ScreenBackground>
     );
@@ -186,11 +185,11 @@ export default function ImportBitcoin() {
   return (
     <ScreenBackground glow>
       <ScreenHeader
-        title="Add Bitcoin"
+        title={t('Add Bitcoin')}
         right={
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="What is a private key?"
+            accessibilityLabel={t('What is a private key?')}
             hitSlop={12}
             onPress={() => router.push('/support')}
           >
@@ -211,17 +210,15 @@ export default function ImportBitcoin() {
           <Hero />
 
           <Rise delay={120} style={styles.copy}>
-            <Text style={styles.headline}>Add BTC</Text>
-            <Text style={styles.subhead}>
-              Paste a BTC private key or scan a QR code to move BTC into Ninja Wallet.
-            </Text>
+            <Text style={styles.headline}>{t('Add BTC')}</Text>
+            <Text style={styles.subhead}>{t('Paste a BTC private key or scan a QR code to move BTC into Ninja Wallet.')}</Text>
           </Rise>
 
           <Shake trigger={rejections}>
             <View style={[styles.field, error !== null && styles.fieldError]}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Paste private key"
+                accessibilityLabel={t('Paste private key')}
                 onPress={paste}
                 style={styles.fieldText}
               >
@@ -229,12 +226,12 @@ export default function ImportBitcoin() {
                   style={[styles.fieldValue, key === '' && styles.placeholder]}
                   numberOfLines={1}
                 >
-                  {key === '' ? 'Tap to paste private key…' : `${'•'.repeat(12)} ${key.slice(-4)}`}
+                  {key === '' ? t('Tap to paste private key…') : `${'•'.repeat(12)} ${key.slice(-4)}`}
                 </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Scan a private key"
+                accessibilityLabel={t('Scan a private key')}
                 hitSlop={12}
                 onPress={() => router.push({ pathname: '/scan', params: { chain: 'key' } })}
               >
@@ -248,41 +245,31 @@ export default function ImportBitcoin() {
           {stage === 'review' && plan !== null ? (
             <Rise>
               <Card style={styles.review}>
-                <Text style={styles.reviewTitle}>Found on this key</Text>
+                <Text style={styles.reviewTitle}>{t('Found on this key')}</Text>
                 {bySource.map((entry) => (
                   <Row
                     key={entry.source}
-                    label={SOURCE_NAMES[entry.source]}
+                    label={t(SOURCE_NAMES[entry.source])}
                     value={btc(entry.total)}
                   />
                 ))}
-                <Row label="Network fee" value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`} />
-                <Row label="Arrives in your wallet" value={btc(plan.amount)} strong />
+                <Row label={t('Network fee')} value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`} />
+                <Row label={t('Arrives in your wallet')} value={btc(plan.amount)} strong />
                 {plan.leftBehind.count > 0 ? (
-                  <Text style={styles.reviewWarning}>
-                    {btc(plan.leftBehind.value)} in {plan.leftBehind.count}{' '}
-                    {plan.leftBehind.count === 1 ? 'coin stays' : 'coins stay'} on the key: each
-                    is worth less than the fee to move it. Anyone with the key can still take it.
-                  </Text>
+                  <Text style={styles.reviewWarning}>{plan.leftBehind.count === 1
+                      ? t('{value} in 1 coin stays on the key: it is worth less than the fee to move it. Anyone with the key can still take it.', { value: btc(plan.leftBehind.value) })
+                      : t('{value} in {count} coins stay on the key: each is worth less than the fee to move it. Anyone with the key can still take it.', { value: btc(plan.leftBehind.value), count: plan.leftBehind.count })}</Text>
                 ) : null}
                 {pending > 0n ? (
-                  <Text style={styles.reviewNote}>
-                    {btc(pending)} more is still unconfirmed and is not moved now. Import the key
-                    again once it has confirmed.
-                  </Text>
+                  <Text style={styles.reviewNote}>{t('{pending} more is still unconfirmed and is not moved now. Import the key again once it has confirmed.', { pending: btc(pending) })}</Text>
                 ) : null}
-                <Text style={styles.reviewNote}>
-                  Everything goes to your Bitcoin address in one transaction. It cannot be undone.
-                </Text>
+                <Text style={styles.reviewNote}>{t('Everything goes to your Bitcoin address in one transaction. It cannot be undone.')}</Text>
               </Card>
             </Rise>
           ) : (
             <Card style={styles.notice}>
               <Ionicons name="shield-checkmark-outline" size={20} color={colors.positive} />
-              <Text style={styles.noticeText}>
-                The key is used once to sign and is never stored. Only compressed mainnet keys
-                (starting with K or L) can be imported.
-              </Text>
+              <Text style={styles.noticeText}>{t('The key is used once to sign and is never stored. Only compressed mainnet keys (starting with K or L) can be imported.')}</Text>
             </Card>
           )}
         </ScrollView>
@@ -290,7 +277,7 @@ export default function ImportBitcoin() {
 
       <View style={styles.footer}>
         {stage === 'review' && plan !== null ? (
-          <Button label={`Move ${btc(plan.amount)}`} loading={busy} onPress={handleMove} />
+          <Button label={t('Move {amount}', { amount: btc(plan.amount) })} loading={busy} onPress={handleMove} />
         ) : (
           <Pressable
             accessibilityRole="button"
@@ -300,7 +287,7 @@ export default function ImportBitcoin() {
             style={styles.importButton}
           >
             <Text style={[styles.importText, (key.trim() === '' || busy) && styles.importDisabled]}>
-              {busy ? 'Looking for coins…' : 'Import'}
+              {busy ? t('Looking for coins…') : t('Import')}
             </Text>
           </Pressable>
         )}

@@ -1,4 +1,5 @@
 import { formatUnits, getAddress, isAddress } from 'ethers';
+import { t } from '@/i18n';
 
 /**
  * Parsing what a QR code actually contains.
@@ -97,7 +98,7 @@ function readWeiValue(raw: string | null): string | null {
  */
 export function parsePaymentCode(input: string): PaymentRequest {
   const raw = input.trim();
-  if (raw === '') throw new UnreadablePaymentCodeError('That QR code is empty.');
+  if (raw === '') throw new UnreadablePaymentCodeError(t('That QR code is empty.'));
 
   const colon = raw.indexOf(':');
   const scheme = colon === -1 ? null : raw.slice(0, colon).toLowerCase();
@@ -105,7 +106,7 @@ export function parsePaymentCode(input: string): PaymentRequest {
   if (scheme === 'ethereum') return parseEip681(raw.slice(colon + 1));
   if (scheme === 'bitcoin') return parseBip21(raw.slice(colon + 1));
   if (scheme !== null) {
-    throw new UnreadablePaymentCodeError(`“${scheme}:” is not a payment code this wallet reads.`);
+    throw new UnreadablePaymentCodeError(t('“{scheme}:” is not a payment code this wallet reads.', { scheme }));
   }
 
   // No scheme: accept a bare address of either kind.
@@ -116,7 +117,7 @@ export function parsePaymentCode(input: string): PaymentRequest {
     return { chain: 'bitcoin', address: normalizeBitcoinAddress(raw), amount: null, chainId: null };
   }
 
-  throw new UnreadablePaymentCodeError('That QR code does not contain an address.');
+  throw new UnreadablePaymentCodeError(t('That QR code does not contain an address.'));
 }
 
 /** `ethereum:0xabc…@1?value=1e18` (value in wei) — also tolerates the `pay-` prefix. */
@@ -132,20 +133,20 @@ function parseEip681(body: string): PaymentRequest {
   const [addressPart, ...rest] = target.split('/');
   if (rest.length > 0) {
     throw new UnreadablePaymentCodeError(
-      'That code requests a contract call, which this wallet cannot build.',
+      t('That code requests a contract call, which this wallet cannot build.'),
     );
   }
 
   const [address, chainPart] = (addressPart ?? '').split('@');
   if (address === undefined || !isAddress(address)) {
-    throw new UnreadablePaymentCodeError('That code does not contain a valid Ethereum address.');
+    throw new UnreadablePaymentCodeError(t('That code does not contain a valid Ethereum address.'));
   }
 
   let chainId: number | null = null;
   if (chainPart !== undefined && chainPart !== '') {
     const parsed = Number(chainPart);
     if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new UnreadablePaymentCodeError('That code names a chain this wallet cannot read.');
+      throw new UnreadablePaymentCodeError(t('That code names a chain this wallet cannot read.'));
     }
     chainId = parsed;
   }
@@ -169,7 +170,7 @@ function parseBip21(body: string): PaymentRequest {
   const query = parseQuery(queryStart === -1 ? '' : body.slice(queryStart));
 
   if (!BITCOIN_ADDRESS.test(address)) {
-    throw new UnreadablePaymentCodeError('That code does not contain a valid Bitcoin address.');
+    throw new UnreadablePaymentCodeError(t('That code does not contain a valid Bitcoin address.'));
   }
 
   return {

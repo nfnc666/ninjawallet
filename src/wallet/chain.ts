@@ -9,6 +9,7 @@ import {
 
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkConfig, type NetworkId } from './networks';
+import { decimalMark, t } from '@/i18n';
 
 const providers = new Map<NetworkId, JsonRpcProvider>();
 
@@ -59,7 +60,7 @@ export async function quoteTransfer(params: {
   amount: bigint;
 }): Promise<FeeQuote> {
   const { networkId, from, to, amount } = params;
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
+  if (!isAddress(to)) throw new Error(t('That is not a valid address.'));
 
   const provider = getProvider(networkId);
   const [gasLimit, feeData, balance] = await Promise.all([
@@ -71,13 +72,13 @@ export async function quoteTransfer(params: {
   const maxFeePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
   const maxPriorityFeePerGas = feeData.maxPriorityFeePerGas ?? 0n;
   if (maxFeePerGas === null) {
-    throw new Error('The node did not return a gas price. Try again in a moment.');
+    throw new Error(t('The node did not return a gas price. Try again in a moment.'));
   }
 
   const maxFee = gasLimit * maxFeePerGas;
   if (balance < amount + maxFee) {
     throw new Error(
-      `Not enough ${NETWORKS[networkId].currencySymbol} to cover the amount plus network fee.`,
+      t('Not enough {currencySymbol} to cover the amount plus network fee.', { currencySymbol: NETWORKS[networkId].currencySymbol }),
     );
   }
 
@@ -99,8 +100,8 @@ export async function sendNativeCoin(params: {
   amount: bigint;
 }): Promise<TransactionResponse> {
   const { networkId, phrase, accountIndex = 0, to, amount } = params;
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
-  if (amount <= 0n) throw new Error('Amount must be greater than zero.');
+  if (!isAddress(to)) throw new Error(t('That is not a valid address.'));
+  if (amount <= 0n) throw new Error(t('Amount must be greater than zero.'));
 
   const provider = getProvider(networkId);
   const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);
@@ -153,7 +154,7 @@ export function formatAmount(value: bigint, unit: CoinUnit, precision = unit.pre
   const [whole, fraction = ''] = full.split('.');
   if (fraction === '' || precision === 0) return whole ?? '0';
   const trimmed = fraction.slice(0, precision).replace(/0+$/, '');
-  return trimmed === '' ? (whole ?? '0') : `${whole}.${trimmed}`;
+  return trimmed === '' ? (whole ?? '0') : `${whole}${decimalMark()}${trimmed}`;
 }
 
 /** Formats wei for display, trimmed to `decimals` fraction digits. */
@@ -167,14 +168,14 @@ export function formatCoin(value: bigint, config: NetworkConfig, decimals = 6): 
  */
 export function parseAmount(input: string, unit: CoinUnit): bigint {
   const cleaned = input.trim().replace(',', '.');
-  if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error('Enter a valid amount.');
+  if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error(t('Enter a valid amount.'));
   try {
     return parseUnits(cleaned, unit.decimals);
   } catch {
     // parseUnits rejects more fraction digits than the asset has — 0.0000001
     // USDC is not an amount that can exist, and rounding it for the user would
     // send a different number than they typed.
-    throw new Error(`${unit.symbol} has ${unit.decimals} decimals; that is more precision.`);
+    throw new Error(t('{symbol} has {decimals} decimals; that is more precision.', { symbol: unit.symbol, decimals: unit.decimals }));
   }
 }
 

@@ -8,6 +8,7 @@ import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { parsePaymentCode, UnreadablePaymentCodeError } from '@/wallet/paymentUri';
 import { setScannedKey, setScannedPayment } from '@/wallet/scanResult';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 297:511 / 297:610 ("scan qr code") — the corner-bracket viewfinder.
@@ -42,8 +43,9 @@ export default function Scan() {
 
       if (chain !== undefined && request.chain !== chain) {
         setError(
-          `That is ${request.chain === 'evm' ? 'an Ethereum' : 'a Bitcoin'} address, but this ` +
-            'transfer needs the other kind.',
+          request.chain === 'evm'
+            ? t('That is an Ethereum address, but this transfer needs the other kind.')
+            : t('That is a Bitcoin address, but this transfer needs the other kind.'),
         );
         return;
       }
@@ -55,7 +57,7 @@ export default function Scan() {
       setError(
         caught instanceof UnreadablePaymentCodeError
           ? caught.message
-          : 'That QR code could not be read.',
+          : t('That QR code could not be read.'),
       );
     }
   };
@@ -63,7 +65,7 @@ export default function Scan() {
   if (permission === null) {
     return (
       <ScreenBackground>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={t('Scan QR code')} />
       </ScreenBackground>
     );
   }
@@ -71,19 +73,16 @@ export default function Scan() {
   if (!permission.granted) {
     return (
       <ScreenBackground>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={t('Scan QR code')} />
         <View style={styles.permission}>
           <Ionicons name="camera-outline" size={48} color={colors.textMuted} />
-          <Text style={styles.headline}>Camera access needed</Text>
-          <Text style={styles.body}>
-            The camera is used only to read a QR code on this device. Nothing is recorded, stored
-            or sent anywhere.
-          </Text>
+          <Text style={styles.headline}>{t('Camera access needed')}</Text>
+          <Text style={styles.body}>{t('The camera is used only to read a QR code on this device. Nothing is recorded, stored or sent anywhere.')}</Text>
           {permission.canAskAgain ? (
-            <Button label="Allow camera" onPress={requestPermission} />
+            <Button label={t('Allow camera')} onPress={requestPermission} />
           ) : (
             <Button
-              label="Open settings"
+              label={t('Open settings')}
               variant="ghost"
               onPress={() => Linking.openSettings()}
             />
@@ -96,7 +95,7 @@ export default function Scan() {
   return (
     <ScreenBackground padded={false}>
       <View style={styles.header}>
-        <ScreenHeader title="Scan QR code" />
+        <ScreenHeader title={t('Scan QR code')} />
       </View>
 
       <View style={styles.viewfinder}>
@@ -117,11 +116,8 @@ export default function Scan() {
       </View>
 
       <View style={styles.footer}>
-        <Text style={styles.headline}>Point at a payment code</Text>
-        <Text style={styles.body}>
-          Works with a plain address or a payment link. The address is filled in for you — check it
-          matches before you send.
-        </Text>
+        <Text style={styles.headline}>{t('Point at a payment code')}</Text>
+        <Text style={styles.body}>{t('Works with a plain address or a payment link. The address is filled in for you — check it matches before you send.')}</Text>
 
         {error !== null ? (
           <Card style={styles.errorCard}>

@@ -1,4 +1,5 @@
-/**
+
+import { msg } from '@/i18n';/**
  * Display currency for prices and portfolio value.
  *
  * figma 249:2506 ("select currency") offers USD, EUR and GBP. The choice is a
@@ -18,9 +19,9 @@ export interface Currency {
 }
 
 export const CURRENCIES: Currency[] = [
-  { code: 'usd', label: 'USD', name: 'United States Dollar', symbol: '$', flag: '🇺🇸' },
-  { code: 'eur', label: 'EUR', name: 'Euro', symbol: '€', flag: '🇪🇺' },
-  { code: 'gbp', label: 'GBP', name: 'British Pound', symbol: '£', flag: '🇬🇧' },
+  { code: 'usd', label: 'USD', name: msg('United States Dollar'), symbol: '$', flag: '🇺🇸' },
+  { code: 'eur', label: 'EUR', name: msg('Euro'), symbol: '€', flag: '🇪🇺' },
+  { code: 'gbp', label: 'GBP', name: msg('British Pound'), symbol: '£', flag: '🇬🇧' },
 ];
 
 export const DEFAULT_CURRENCY: CurrencyCode = 'usd';

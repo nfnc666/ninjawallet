@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { t } from '@/i18n';
 
 /**
  * The full Ninja Wallet lockup: the wallet mark above the wordmark, in the
@@ -22,7 +23,7 @@ export function NinjaWordmark({ width = 200 }: { width?: number }) {
         width={width}
         height={height}
         viewBox="0 0 200 95.2"
-        accessibilityLabel="Ninja Wallet"
+        accessibilityLabel={t('Ninja Wallet')}
         accessibilityRole="image"
       >
         <Path

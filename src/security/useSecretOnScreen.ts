@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Alert } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
+import { t } from '@/i18n';
 
 const KEY = 'ninjawallet.secret-on-screen';
 
@@ -22,9 +23,8 @@ export function useSecretOnScreen(visible: boolean): void {
     try {
       subscription = ScreenCapture.addScreenshotListener(() => {
         Alert.alert(
-          'Screenshot taken',
-          'Your recovery phrase is now in your photos. Delete the screenshot, and from ' +
-            '"Recently Deleted" too — anyone who sees it can take your funds.',
+          t('Screenshot taken'),
+          t('Your recovery phrase is now in your photos. Delete the screenshot, and from "Recently Deleted" too — anyone who sees it can take your funds.'),
         );
       });
     } catch {

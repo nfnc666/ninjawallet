@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /** Icon, label and breathing room, before the device's bottom inset. */
 const TAB_BAR_HEIGHT = 64;
@@ -49,7 +50,7 @@ export default function WalletLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Wallet',
+          title: t('Wallet'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="wallet-outline" size={size} color={color} />
           ),
@@ -58,7 +59,7 @@ export default function WalletLayout() {
       <Tabs.Screen
         name="swap"
         options={{
-          title: 'Swap',
+          title: t('Swap'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="swap-horizontal-outline" size={size} color={color} />
           ),
@@ -67,14 +68,14 @@ export default function WalletLayout() {
       <Tabs.Screen
         name="menu"
         options={{
-          title: 'More',
+          title: t('More'),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="grid-outline" size={size} color={color} />
           ),
         }}
       />
       {/* figma 249:3595 has a back arrow: settings sits under the menu. */}
-      <Tabs.Screen name="settings" options={{ title: 'Settings', href: null }} />
+      <Tabs.Screen name="settings" options={{ title: t('Settings'), href: null }} />
     </Tabs>
   );
 }

@@ -11,6 +11,7 @@ import { PressableScale, Rise } from '@/motion';
 import { assetsForNetwork } from '@/wallet/assets';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 249:2710 ("select your receive address") — an asset picker, the QR on
@@ -45,7 +46,7 @@ export default function ReceiveScreen() {
   if (address === undefined || address === null) {
     return (
       <ScreenBackground>
-        <Text style={styles.locked}>Unlock the wallet to see your address.</Text>
+        <Text style={styles.locked}>{t('Unlock the wallet to see your address.')}</Text>
       </ScreenBackground>
     );
   }
@@ -60,7 +61,7 @@ export default function ReceiveScreen() {
       <View style={styles.top}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t('Close')}
           hitSlop={12}
           onPress={close}
         >
@@ -69,14 +70,14 @@ export default function ReceiveScreen() {
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.heading}>Select your receive address</Text>
+        <Text style={styles.heading}>{t('Select your receive address')}</Text>
 
         {/* Raised above its later siblings, so the open menu covers the QR
             card instead of sliding underneath it. */}
         <View style={styles.pickerLayer}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Asset: ${symbol}. Tap to change.`}
+            accessibilityLabel={t('Asset: {symbol}. Tap to change.', { symbol })}
             accessibilityState={{ expanded: picking }}
             onPress={() => setPicking((open) => !open)}
             style={styles.picker}
@@ -124,7 +125,7 @@ export default function ReceiveScreen() {
 
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel={`Copy ${symbol} address`}
+          accessibilityLabel={t('Copy {symbol} address', { symbol })}
           onPress={handleCopy}
           pressedScale={0.98}
         >
@@ -143,40 +144,31 @@ export default function ReceiveScreen() {
 
         <Text style={styles.hint}>
           {copied
-            ? 'Copied to clipboard'
-            : `Tap the ${isBitcoin ? 'Bitcoin' : symbol} address to copy`}
+            ? t('Copied to clipboard')
+            : t('Tap the {value} address to copy', { value: isBitcoin ? 'Bitcoin' : symbol })}
         </Text>
 
         {isBitcoin ? (
           <Card style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.noticeText}>
-              A native SegWit (BIP-84) address on Bitcoin mainnet, derived from your phrase. It is
-              real money whatever network the Ethereum side is on.
-            </Text>
+            <Text style={styles.noticeText}>{t('A native SegWit (BIP-84) address on Bitcoin mainnet, derived from your phrase. It is real money whatever network the Ethereum side is on.')}</Text>
           </Card>
         ) : symbol !== network.currencySymbol ? (
           <Card style={styles.notice}>
             <Ionicons name="warning-outline" size={20} color={colors.warning} />
-            <Text style={styles.noticeText}>
-              Only send {symbol} on {network.name} to this address. The same address exists on other
-              chains, but {symbol} sent on one of them will not show up here.
-            </Text>
+            <Text style={styles.noticeText}>{t('Only send {symbol} on {name} to this address. The same address exists on other chains, but {symbol2} sent on one of them will not show up here.', { symbol, name: network.name, symbol2: symbol })}</Text>
           </Card>
         ) : !network.isMainnet ? (
           <Card style={styles.notice}>
             <Ionicons name="warning-outline" size={20} color={colors.warning} />
-            <Text style={styles.noticeText}>
-              This address is on {network.name}. Only send test coins here — real ETH sent to it on
-              mainnet is a different balance entirely.
-            </Text>
+            <Text style={styles.noticeText}>{t('This address is on {name}. Only send test coins here — real ETH sent to it on mainnet is a different balance entirely.', { name: network.name })}</Text>
           </Card>
         ) : null}
       </View>
 
       <View style={styles.actions}>
         <Button
-          label="Share address"
+          label={t('Share address')}
           variant="ghost"
           leading={<Ionicons name="share-outline" size={18} color={colors.text} />}
           onPress={() => Share.share({ message: address })}

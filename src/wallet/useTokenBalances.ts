@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getTokenBalances } from './erc20';
 import type { NetworkConfig } from './networks';
 import { isNativeToken, tokensForNetwork, type Token } from './tokens';
+import { t } from '@/i18n';
 
 export interface TokenBalancesState {
   /** Balance per symbol, in the token's smallest unit. Absent means unread. */
@@ -66,7 +67,7 @@ export function useTokenBalances(
         setLoaded({
           key,
           balances: EMPTY,
-          error: caught instanceof Error ? caught.message : 'Could not read token balances.',
+          error: caught instanceof Error ? caught.message : t('Could not read token balances.'),
         });
       })
       .finally(() => {

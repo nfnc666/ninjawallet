@@ -8,6 +8,7 @@ import { Button, CoinIcon, NinjaLogo } from '@/components';
 import { Pop, Rise, useLoop } from '@/motion';
 import { clearDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, layout, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 const { width } = Dimensions.get('window');
 
@@ -40,14 +41,14 @@ export default function Welcome() {
         </View>
 
         <Rise delay={150} style={styles.copy}>
-          <Text style={styles.headline}>Easy and{'\n'}Secured to use</Text>
-          <Text style={styles.subhead}>Your keys never leave this device</Text>
+          <Text style={styles.headline}>{t('Easy and\nSecured to use')}</Text>
+          <Text style={styles.subhead}>{t('Your keys never leave this device')}</Text>
         </Rise>
 
         <Rise delay={280} style={styles.actions}>
-          <Button label="Create a new wallet" variant="light" onPress={handleCreate} />
+          <Button label={t('Create a new wallet')} variant="light" onPress={handleCreate} />
           <Button
-            label="Already have a wallet?"
+            label={t('Already have a wallet?')}
             variant="glass"
             onPress={() => router.push('/(onboarding)/restore')}
           />

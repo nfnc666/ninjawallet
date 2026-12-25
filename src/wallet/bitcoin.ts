@@ -1,5 +1,6 @@
 import type { CoinUnit } from './chain';
 import type { HistoryEntry, TransferDirection } from './history';
+import { t } from '@/i18n';
 
 /**
  * Bitcoin balance and history, read from a public Esplora API.
@@ -57,7 +58,7 @@ const BECH32_ADDRESS = /^(bc1|tb1)[023456789acdefghjklmnpqrstuvwxyz]{6,87}$/;
 
 export function requireAddress(address: string): string {
   if (!BECH32_ADDRESS.test(address)) {
-    throw new BitcoinUnavailableError('Not a bech32 bitcoin address.');
+    throw new BitcoinUnavailableError(t('Not a bech32 bitcoin address.'));
   }
   return address;
 }
@@ -216,15 +217,15 @@ async function get<T>(path: string): Promise<T | null> {
     response = await fetch(`${BITCOIN_API_URL}${path}`, { headers: { accept: 'application/json' } });
   } catch (caught) {
     throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the bitcoin explorer.'),
     );
   }
 
   if (response.status === 429) {
-    throw new BitcoinUnavailableError('Bitcoin explorer is rate limiting. Try again shortly.');
+    throw new BitcoinUnavailableError(t('Bitcoin explorer is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
+    throw new BitcoinUnavailableError(t('Bitcoin explorer returned {status}.', { status: response.status }));
   }
 
   return (await response.json()) as T | null;

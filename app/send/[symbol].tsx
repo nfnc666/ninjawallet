@@ -47,6 +47,7 @@ import { explainSendError } from '@/wallet/sendErrors';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { hapticSuccess } from '@/motion/haptics';
+import { decimalMark, msg, t } from '@/i18n';
 
 type Stage = 'compose' | 'review' | 'sent';
 
@@ -98,8 +99,7 @@ function EvmSend({ symbol }: { symbol: string }) {
       // an account the recipient may not control there. Refuse, and say why.
       if (scanned.chainId !== null && scanned.chainId !== chainId) {
         setError(
-          `That code asks to be paid on chain ${scanned.chainId}, but this wallet is on ` +
-            `${networkName} (chain ${chainId}). Nothing was filled in.`,
+          t('That code asks to be paid on chain {chainId}, but this wallet is on {networkName} (chain {chainId2}). Nothing was filled in.', { chainId: scanned.chainId, networkName, chainId2: chainId }),
         );
         return;
       }
@@ -120,12 +120,10 @@ function EvmSend({ symbol }: { symbol: string }) {
   if (!isNative && token === undefined) {
     return (
       <ScreenBackground>
-        <ScreenHeader title={`Send ${symbol}`} />
+        <ScreenHeader title={t('Send {symbol}', { symbol })} />
         <Card style={styles.notice}>
           <Ionicons name="information-circle-outline" size={22} color={colors.warning} />
-          <Text style={styles.noticeText}>
-            {symbol} is not an asset this wallet holds on {network.name}.
-          </Text>
+          <Text style={styles.noticeText}>{t('{symbol} is not an asset this wallet holds on {name}.', { symbol, name: network.name })}</Text>
         </Card>
       </ScreenBackground>
     );
@@ -136,7 +134,7 @@ function EvmSend({ symbol }: { symbol: string }) {
     setError(null);
     try {
       const value = parseAmount(amount, unit);
-      if (addresses === null) throw new Error('Wallet is locked.');
+      if (addresses === null) throw new Error(t('Wallet is locked.'));
 
       const fee =
         token !== undefined
@@ -194,7 +192,7 @@ function EvmSend({ symbol }: { symbol: string }) {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title={`Send ${symbol}`} />
+      <ScreenHeader title={t('Send {symbol}', { symbol })} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -208,16 +206,14 @@ function EvmSend({ symbol }: { symbol: string }) {
           <Rise style={styles.hero}>
             <CoinIcon symbol={symbol} size={72} />
             {available !== null ? (
-              <Text style={styles.available}>
-                {formatAmount(available, unit)} {symbol} available
-              </Text>
+              <Text style={styles.available}>{t('{amount} {symbol} available', { amount: formatAmount(available, unit), symbol })}</Text>
             ) : (
               <Skeleton width={150} height={16} />
             )}
           </Rise>
 
           <TextField
-            label="Recipient address"
+            label={t('Recipient address')}
             icon="wallet-outline"
             value={to}
             onChangeText={(text) => {
@@ -230,13 +226,13 @@ function EvmSend({ symbol }: { symbol: string }) {
             autoCorrect={false}
             spellCheck={false}
             error={
-              to.trim() !== '' && !recipientValid ? 'That is not a valid address.' : undefined
+              to.trim() !== '' && !recipientValid ? t('That is not a valid address.') : undefined
             }
             trailing={<ScanButton chain="evm" />}
           />
 
           <TextField
-            label={`Amount (${symbol})`}
+            label={t('Amount ({symbol})', { symbol })}
             icon="cash-outline"
             value={amount}
             onChangeText={(text) => {
@@ -244,28 +240,25 @@ function EvmSend({ symbol }: { symbol: string }) {
               setStage('compose');
               setError(null);
             }}
-            placeholder="0.0"
+            placeholder={`0${decimalMark()}0`}
             keyboardType="decimal-pad"
           />
 
           {stage === 'review' && quote !== null ? (
             <Rise>
               <Card style={styles.review}>
-                <Text style={styles.reviewTitle}>Review</Text>
-                <ReviewRow label="Amount" value={`${amount} ${symbol}`} />
-                <ReviewRow label="Network" value={network.name} />
+                <Text style={styles.reviewTitle}>{t('Review')}</Text>
+                <ReviewRow label={t('Amount')} value={`${amount} ${symbol}`} />
+                <ReviewRow label={t('Network')} value={network.name} />
                 {/* Gas is always paid in the native coin, never in the token
                     being sent — labelling it with the token's ticker would
                     misstate what the transfer costs. */}
                 <ReviewRow
-                  label="Max network fee"
+                  label={t('Max network fee')}
                   value={`${formatCoin(quote.maxFee, network)} ${network.currencySymbol}`}
                 />
-                <ReviewRow label="Gas limit" value={quote.gasLimit.toString()} />
-                <Text style={styles.reviewNote}>
-                  Sending is final. There is no way to reverse a confirmed transaction, and an
-                  address typo sends the coins to a stranger.
-                </Text>
+                <ReviewRow label={t('Gas limit')} value={quote.gasLimit.toString()} />
+                <Text style={styles.reviewNote}>{t('Sending is final. There is no way to reverse a confirmed transaction, and an address typo sends the coins to a stranger.')}</Text>
               </Card>
             </Rise>
           ) : null}
@@ -276,9 +269,9 @@ function EvmSend({ symbol }: { symbol: string }) {
 
       <View style={styles.actions}>
         {stage === 'review' ? (
-          <Button label={`Send ${amount} ${symbol}`} loading={busy} onPress={handleSend} />
+          <Button label={t('Send {amount} {symbol}', { amount, symbol })} loading={busy} onPress={handleSend} />
         ) : (
-          <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
+          <Button label={t('Review')} disabled={!canReview} loading={busy} onPress={handleReview} />
         )}
       </View>
     </ScreenBackground>
@@ -286,9 +279,9 @@ function EvmSend({ symbol }: { symbol: string }) {
 }
 
 const SPEEDS = [
-  { id: 'slow', label: 'Slow', hint: 'about an hour' },
-  { id: 'normal', label: 'Normal', hint: 'about 30 min' },
-  { id: 'fast', label: 'Fast', hint: 'next block' },
+  { id: 'slow', label: msg('Slow'), hint: msg('about an hour') },
+  { id: 'normal', label: msg('Normal'), hint: msg('about 30 min') },
+  { id: 'fast', label: msg('Fast'), hint: msg('next block') },
 ] as const;
 
 type SpeedId = (typeof SPEEDS)[number]['id'];
@@ -325,7 +318,7 @@ function BitcoinSend() {
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
-        setRatesError(caught instanceof Error ? caught.message : 'Could not load fee rates.');
+        setRatesError(caught instanceof Error ? caught.message : t('Could not load fee rates.'));
       });
     return () => {
       cancelled = true;
@@ -351,8 +344,8 @@ function BitcoinSend() {
 
   /** Reads the coins as they are now and plans the spend against them. */
   const makePlan = async (): Promise<SpendPlan> => {
-    if (from === null) throw new Error('Wallet is locked.');
-    if (rates === null) throw new Error('Fee rates have not loaded yet.');
+    if (from === null) throw new Error(t('Wallet is locked.'));
+    if (rates === null) throw new Error(t('Fee rates have not loaded yet.'));
     return planSpend({
       utxos: await fetchUtxos(from),
       to: to.trim(),
@@ -369,7 +362,7 @@ function BitcoinSend() {
       setPlan(await makePlan());
       setStage('review');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not plan this transfer.');
+      setError(caught instanceof Error ? caught.message : t('Could not plan this transfer.'));
     } finally {
       setBusy(false);
     }
@@ -386,7 +379,7 @@ function BitcoinSend() {
       const fresh = await makePlan();
       if (fresh.fee !== plan.fee || fresh.change !== plan.change) {
         setPlan(fresh);
-        setError('Your coins changed since the review, so the fee did too. Check it again.');
+        setError(t('Your coins changed since the review, so the fee did too. Check it again.'));
         return;
       }
 
@@ -402,7 +395,7 @@ function BitcoinSend() {
       hapticSuccess();
       account.refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The transaction was not sent.');
+      setError(caught instanceof Error ? caught.message : t('The transaction was not sent.'));
     } finally {
       setBusy(false);
     }
@@ -419,7 +412,7 @@ function BitcoinSend() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Send BTC" />
+      <ScreenHeader title={t('Send BTC')} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -433,7 +426,7 @@ function BitcoinSend() {
           <Rise style={styles.hero}>
             <CoinIcon symbol="BTC" size={72} />
             {confirmed !== null ? (
-              <Text style={styles.available}>{btc(confirmed)} confirmed</Text>
+              <Text style={styles.available}>{t('{confirmed} confirmed', { confirmed: btc(confirmed) })}</Text>
             ) : account.error !== null ? (
               <Text style={styles.error}>{account.error}</Text>
             ) : (
@@ -443,51 +436,48 @@ function BitcoinSend() {
 
           <Card style={styles.notice}>
             <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
-            <Text style={styles.noticeText}>
-              This is Bitcoin mainnet — real money, whatever network the Ethereum side is on.
-              There is no test mode for it here. Send a small amount first.
-            </Text>
+            <Text style={styles.noticeText}>{t('This is Bitcoin mainnet — real money, whatever network the Ethereum side is on. There is no test mode for it here. Send a small amount first.')}</Text>
           </Card>
 
           <TextField
-            label="Recipient address"
+            label={t('Recipient address')}
             icon="wallet-outline"
             value={to}
             onChangeText={(text) => {
               setTo(text);
               edit();
             }}
-            placeholder="bc1…"
+            placeholder={t('bc1…')}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
             error={
               to.trim() !== '' && !recipientValid
-                ? 'That is not a valid Bitcoin mainnet address.'
+                ? t('That is not a valid Bitcoin mainnet address.')
                 : undefined
             }
             trailing={<ScanButton chain="bitcoin" />}
           />
 
           <TextField
-            label="Amount (BTC)"
+            label={t('Amount (BTC)')}
             icon="cash-outline"
             value={amount}
             onChangeText={(text) => {
               setAmount(text);
               edit();
             }}
-            placeholder="0.0"
+            placeholder={`0${decimalMark()}0`}
             keyboardType="decimal-pad"
           />
 
           <View style={styles.speedBlock}>
-            <Text style={styles.speedTitle}>Network fee</Text>
+            <Text style={styles.speedTitle}>{t('Network fee')}</Text>
             {ratesError !== null ? (
               <Card style={styles.notice}>
                 <Text style={styles.noticeText}>{ratesError}</Text>
                 <Button
-                  label="Try again"
+                  label={t('Try again')}
                   variant="ghost"
                   onPress={() => setRatesNonce((n) => n + 1)}
                 />
@@ -505,13 +495,13 @@ function BitcoinSend() {
                     }}
                     style={[styles.speed, option.id === speed && styles.speedActive]}
                   >
-                    <Text style={styles.speedLabel}>{option.label}</Text>
+                    <Text style={styles.speedLabel}>{t(option.label)}</Text>
                     {rates !== null ? (
-                      <Text style={styles.speedRate}>{rates[option.id]} sat/vB</Text>
+                      <Text style={styles.speedRate}>{t('{rates} sat/vB', { rates: rates[option.id] })}</Text>
                     ) : (
                       <Skeleton width={56} height={12} />
                     )}
-                    <Text style={styles.speedHint}>{option.hint}</Text>
+                    <Text style={styles.speedHint}>{t(option.hint)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -521,22 +511,19 @@ function BitcoinSend() {
           {stage === 'review' && plan !== null ? (
             <Rise>
               <Card style={styles.review}>
-                <Text style={styles.reviewTitle}>Review</Text>
-                <ReviewRow label="Recipient gets" value={btc(plan.amount)} />
+                <Text style={styles.reviewTitle}>{t('Review')}</Text>
+                <ReviewRow label={t('Recipient gets')} value={btc(plan.amount)} />
                 <ReviewRow
-                  label="Network fee"
+                  label={t('Network fee')}
                   value={`${btc(plan.fee)} (${plan.feeRate} sat/vB)`}
                 />
-                <ReviewRow label="Leaves your wallet" value={btc(plan.amount + plan.fee)} />
+                <ReviewRow label={t('Leaves your wallet')} value={btc(plan.amount + plan.fee)} />
                 <ReviewRow
-                  label="Change back to you"
-                  value={plan.change > 0n ? btc(plan.change) : 'None — too small to return'}
+                  label={t('Change back to you')}
+                  value={plan.change > 0n ? btc(plan.change) : t('None — too small to return')}
                 />
-                <ReviewRow label="Coins spent" value={String(plan.inputs.length)} />
-                <Text style={styles.reviewNote}>
-                  Sending is final. A confirmed bitcoin transaction cannot be reversed by anyone,
-                  and an address typo sends the coins to a stranger.
-                </Text>
+                <ReviewRow label={t('Coins spent')} value={String(plan.inputs.length)} />
+                <Text style={styles.reviewNote}>{t('Sending is final. A confirmed bitcoin transaction cannot be reversed by anyone, and an address typo sends the coins to a stranger.')}</Text>
               </Card>
             </Rise>
           ) : null}
@@ -547,9 +534,9 @@ function BitcoinSend() {
 
       <View style={styles.actions}>
         {stage === 'review' && plan !== null ? (
-          <Button label={`Send ${amount} BTC`} loading={busy} onPress={handleSend} />
+          <Button label={t('Send {amount} BTC', { amount })} loading={busy} onPress={handleSend} />
         ) : (
-          <Button label="Review" disabled={!canReview} loading={busy} onPress={handleReview} />
+          <Button label={t('Review')} disabled={!canReview} loading={busy} onPress={handleReview} />
         )}
       </View>
     </ScreenBackground>
@@ -560,7 +547,7 @@ function ScanButton({ chain }: { chain: 'evm' | 'bitcoin' }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Scan a QR code"
+      accessibilityLabel={t('Scan a QR code')}
       hitSlop={12}
       onPress={() => router.push({ pathname: '/scan', params: { chain } })}
     >
@@ -572,26 +559,23 @@ function ScanButton({ chain }: { chain: 'evm' | 'bitcoin' }) {
 function Sent({ explorerUrl }: { explorerUrl: string }) {
   return (
     <ScreenBackground>
-      <ScreenHeader title="Sent" showBack={false} />
+      <ScreenHeader title={t('Sent')} showBack={false} />
       <View style={styles.done}>
         <Pop>
           <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
         </Pop>
         <Rise delay={120} style={styles.doneText}>
-          <Text style={styles.doneTitle}>Transaction broadcast</Text>
-          <Text style={styles.doneBody}>
-            It is now waiting to be included in a block. That usually takes seconds to minutes,
-            but the network decides — not the app.
-          </Text>
+          <Text style={styles.doneTitle}>{t('Transaction broadcast')}</Text>
+          <Text style={styles.doneBody}>{t('It is now waiting to be included in a block. That usually takes seconds to minutes, but the network decides — not the app.')}</Text>
         </Rise>
         <Button
-          label="View on explorer"
+          label={t('View on explorer')}
           variant="ghost"
           onPress={() => Linking.openURL(explorerUrl)}
         />
       </View>
       <View style={styles.actions}>
-        <Button label="Done" onPress={() => router.replace('/(wallet)')} />
+        <Button label={t('Done')} onPress={() => router.replace('/(wallet)')} />
       </View>
     </ScreenBackground>
   );

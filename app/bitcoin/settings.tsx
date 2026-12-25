@@ -7,22 +7,23 @@ import { router } from 'expo-router';
 import { Card, ScreenBackground, ScreenHeader } from '@/components';
 import { PressableScale, Rise, staggerDelay } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 const ROWS = [
   {
     icon: 'layers-outline',
-    title: 'Multiple addresses',
-    body: 'Off. One address, the one under Receive. Coins on other addresses of your phrase stay yours.',
+    title: msg('Multiple addresses'),
+    body: msg('Off. One address, the one under Receive. Coins on other addresses of your phrase stay yours.'),
   },
   {
     icon: 'copy-outline',
-    title: 'Legacy address',
-    body: 'Not used. Your address is native SegWit (bc1q…). Old 1… or 3… coins can be moved in with a private key.',
+    title: msg('Legacy address'),
+    body: msg('Not used. Your address is native SegWit (bc1q…). Old 1… or 3… coins can be moved in with a private key.'),
   },
   {
     icon: 'git-branch-outline',
-    title: 'Taproot address',
-    body: 'Not used. Taproot (bc1p…) coins can be moved in with a private key.',
+    title: msg('Taproot address'),
+    body: msg('Not used. Taproot (bc1p…) coins can be moved in with a private key.'),
   },
 ] as const;
 
@@ -38,13 +39,13 @@ const ROWS = [
 export default function BitcoinSettings() {
   return (
     <ScreenBackground>
-      <ScreenHeader title="Bitcoin setting" />
+      <ScreenHeader title={t('Bitcoin setting')} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <Rise>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="Add Bitcoin from private keys"
+            accessibilityLabel={t('Add Bitcoin from private keys')}
             onPress={() => router.push('/bitcoin/import')}
             pressedScale={0.98}
           >
@@ -56,14 +57,11 @@ export default function BitcoinSettings() {
             >
               <View style={styles.importHead}>
                 <Ionicons name="add" size={24} color={colors.text} />
-                <Text style={styles.importTitle}>Add Bitcoin from private keys</Text>
+                <Text style={styles.importTitle}>{t('Add Bitcoin from private keys')}</Text>
                 <Ionicons name="chevron-forward" size={20} color={colors.text} />
               </View>
               <View style={styles.rule} />
-              <Text style={styles.importBody}>
-                Move bitcoin into Ninja Wallet using private keys from paper wallets, Bitcoin ATMs
-                or any other wallet.
-              </Text>
+              <Text style={styles.importBody}>{t('Move bitcoin into Ninja Wallet using private keys from paper wallets, Bitcoin ATMs or any other wallet.')}</Text>
             </LinearGradient>
           </PressableScale>
         </Rise>
@@ -73,11 +71,11 @@ export default function BitcoinSettings() {
             <Card style={styles.row}>
               <View style={styles.rowHead}>
                 <Ionicons name={row.icon} size={22} color={colors.text} />
-                <Text style={styles.rowTitle}>{row.title}</Text>
+                <Text style={styles.rowTitle}>{t(row.title)}</Text>
                 <Ionicons name="remove-circle-outline" size={22} color={colors.textMuted} />
               </View>
               <View style={styles.rowRule} />
-              <Text style={styles.rowBody}>{row.body}</Text>
+              <Text style={styles.rowBody}>{t(row.body)}</Text>
             </Card>
           </Rise>
         ))}

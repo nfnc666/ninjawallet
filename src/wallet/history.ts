@@ -1,6 +1,7 @@
 import { getAddress } from 'ethers';
 
 import type { NetworkConfig } from './networks';
+import { dateLocale, t } from '@/i18n';
 
 /**
  * Transaction history, read from Blockscout's public API.
@@ -82,16 +83,16 @@ export async function fetchHistory(
     response = await fetch(url, { headers: { accept: 'application/json' } });
   } catch (caught) {
     throw new HistoryUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the explorer.'),
     );
   }
 
   if (response.status === 404) return [];
   if (response.status === 429) {
-    throw new HistoryUnavailableError('Explorer is rate limiting. Try again shortly.');
+    throw new HistoryUnavailableError(t('Explorer is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new HistoryUnavailableError(`Explorer returned ${response.status}.`);
+    throw new HistoryUnavailableError(t('Explorer returned {status}.', { status: response.status }));
   }
 
   const body = (await response.json()) as { items?: BlockscoutTx[] } | null;
@@ -172,16 +173,16 @@ export async function fetchTokenTransfers(
     response = await fetch(url, { headers: { accept: 'application/json' } });
   } catch (caught) {
     throw new HistoryUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the explorer.'),
     );
   }
 
   if (response.status === 404) return [];
   if (response.status === 429) {
-    throw new HistoryUnavailableError('Explorer is rate limiting. Try again shortly.');
+    throw new HistoryUnavailableError(t('Explorer is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new HistoryUnavailableError(`Explorer returned ${response.status}.`);
+    throw new HistoryUnavailableError(t('Explorer returned {status}.', { status: response.status }));
   }
 
   const body = (await response.json()) as { items?: BlockscoutTokenTransfer[] } | null;
@@ -225,16 +226,16 @@ export async function fetchTokenTransfers(
 
 /** A short, human date for a history row. */
 export function formatWhen(timestamp: Date | null): string {
-  if (timestamp === null) return 'Pending';
+  if (timestamp === null) return t('Pending');
 
   const now = Date.now();
   const seconds = Math.round((now - timestamp.getTime()) / 1000);
-  if (seconds < 60) return 'Just now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`;
-  if (seconds < 7 * 86_400) return `${Math.floor(seconds / 86_400)} d ago`;
+  if (seconds < 60) return t('Just now');
+  if (seconds < 3600) return t('{value} min ago', { value: Math.floor(seconds / 60) });
+  if (seconds < 86_400) return t('{value} h ago', { value: Math.floor(seconds / 3600) });
+  if (seconds < 7 * 86_400) return t('{value} d ago', { value: Math.floor(seconds / 86_400) });
 
-  return timestamp.toLocaleDateString('en-GB', {
+  return timestamp.toLocaleDateString(dateLocale(), {
     day: 'numeric',
     month: 'short',
     year: timestamp.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
@@ -291,16 +292,16 @@ export async function fetchNfts(
     response = await fetch(url, { headers: { accept: 'application/json' } });
   } catch (caught) {
     throw new HistoryUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the explorer.'),
     );
   }
 
   if (response.status === 404) return [];
   if (response.status === 429) {
-    throw new HistoryUnavailableError('Explorer is rate limiting. Try again shortly.');
+    throw new HistoryUnavailableError(t('Explorer is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new HistoryUnavailableError(`Explorer returned ${response.status}.`);
+    throw new HistoryUnavailableError(t('Explorer returned {status}.', { status: response.status }));
   }
 
   const body = (await response.json()) as { items?: BlockscoutNft[] } | null;
@@ -315,7 +316,7 @@ export async function fetchNfts(
       const collection =
         typeof item.token?.name === 'string' && item.token.name.trim() !== ''
           ? item.token.name
-          : 'Unknown collection';
+          : t('Unknown collection');
       const name =
         typeof item.metadata?.name === 'string' && item.metadata.name.trim() !== ''
           ? item.metadata.name

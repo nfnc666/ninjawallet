@@ -24,11 +24,12 @@ import { formatAmount, shortenAddress } from '@/wallet/chain';
 import { useActivity } from '@/wallet/useActivity';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { dateLocale, msg, t } from '@/i18n';
 
 const FILTERS: { id: ActivityFilter; label: string }[] = [
-  { id: 'all', label: 'All types' },
-  { id: 'in', label: 'Received' },
-  { id: 'out', label: 'Sent' },
+  { id: 'all', label: msg('All types') },
+  { id: 'in', label: msg('Received') },
+  { id: 'out', label: msg('Sent') },
 ];
 
 /**
@@ -52,13 +53,13 @@ export default function History() {
     const index = FILTERS.findIndex((entry) => entry.id === filter);
     setFilter((FILTERS[(index + 1) % FILTERS.length] as (typeof FILTERS)[number]).id);
   };
-  const filterLabel = FILTERS.find((entry) => entry.id === filter)?.label ?? 'All types';
+  const filterLabel = t(FILTERS.find((entry) => entry.id === filter)?.label ?? msg('All types'));
 
   let row = 0;
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="History" />
+      <ScreenHeader title={t('History')} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -72,10 +73,10 @@ export default function History() {
         }
       >
         <View style={styles.toolbar}>
-          <Text style={styles.toolbarText}>{network.name} and Bitcoin</Text>
+          <Text style={styles.toolbarText}>{t('{name} and Bitcoin', { name: network.name })}</Text>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel={`Filter: ${filterLabel}. Tap to change.`}
+            accessibilityLabel={t('Filter: {filterLabel}. Tap to change.', { filterLabel })}
             onPress={nextFilter}
           >
             <LinearGradient
@@ -95,10 +96,7 @@ export default function History() {
         {activity.failed.length > 0 ? (
           <Card style={styles.notice}>
             <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
-            <Text style={styles.noticeText}>
-              Could not read {activity.failed.join(', ')}. What is shown below is missing those.
-              Pull down to try again.
-            </Text>
+            <Text style={styles.noticeText}>{t('Could not read {failed}. What is shown below is missing those. Pull down to try again.', { failed: activity.failed.join(', ') })}</Text>
           </Card>
         ) : null}
 
@@ -109,15 +107,17 @@ export default function History() {
             <Ionicons name="time-outline" size={20} color={colors.textMuted} />
             <Text style={styles.noticeText}>
               {filter === 'all'
-                ? 'No activity yet. Anything you send or receive will show up here.'
-                : `Nothing ${filter === 'in' ? 'received' : 'sent'} yet.`}
+                ? t('No activity yet. Anything you send or receive will show up here.')
+                : filter === 'in'
+                  ? t('Nothing received yet.')
+                  : t('Nothing sent yet.')}
             </Text>
           </Card>
         ) : (
           groups.map((group) => (
             <View key={group.title} style={styles.group}>
               <Text style={styles.groupTitle}>
-                {group.title === 'Pending' ? 'PENDING…' : group.title.toUpperCase()}
+                {group.title === 'Pending' ? t('PENDING…') : group.title.toUpperCase()}
               </Text>
               {group.items.map((item) => {
                 const delay = staggerDelay(row);
@@ -152,15 +152,15 @@ function kindOf(item: ActivityItem): {
 } {
   const { entry } = item;
   if (!entry.succeeded)
-    return { label: 'Failed', icon: 'close-circle-outline', tone: colors.negative };
+    return { label: t('Failed'), icon: 'close-circle-outline', tone: colors.negative };
   if (entry.timestamp === null && entry.direction === 'out') {
-    return { label: 'Sending', icon: 'paper-plane-outline', tone: colors.text };
+    return { label: t('Sending'), icon: 'paper-plane-outline', tone: colors.text };
   }
   if (entry.direction === 'self')
-    return { label: 'To yourself', icon: 'repeat', tone: colors.text };
+    return { label: t('To yourself'), icon: 'repeat', tone: colors.text };
   if (entry.direction === 'out')
-    return { label: 'Sent', icon: 'arrow-up-circle-outline', tone: colors.text };
-  return { label: 'Received', icon: 'checkmark-circle-outline', tone: colors.positive };
+    return { label: t('Sent'), icon: 'arrow-up-circle-outline', tone: colors.text };
+  return { label: t('Received'), icon: 'checkmark-circle-outline', tone: colors.positive };
 }
 
 /** figma: type and date on top, coin and amount in the middle, detail below. */
@@ -187,8 +187,8 @@ function ActivityCard({ item, onPress }: { item: ActivityItem; onPress: () => vo
         </View>
         <Text style={styles.date}>
           {entry.timestamp === null
-            ? 'Unconfirmed'
-            : entry.timestamp.toLocaleDateString('en-GB', {
+            ? t('Unconfirmed')
+            : entry.timestamp.toLocaleDateString(dateLocale(), {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
@@ -202,15 +202,17 @@ function ActivityCard({ item, onPress }: { item: ActivityItem; onPress: () => vo
           <Text style={styles.party} numberOfLines={1}>
             {entry.counterparty === null
               ? outgoing
-                ? 'Sent'
-                : 'Received'
-              : `${outgoing ? 'To' : 'From'} ${shortenAddress(entry.counterparty)}`}
+                ? t('Sent')
+                : t('Received')
+              : outgoing
+                ? t('To {address}', { address: shortenAddress(entry.counterparty) })
+                : t('From {address}', { address: shortenAddress(entry.counterparty) })}
           </Text>
           <Text style={styles.fee}>
             {entry.fee !== null && entry.fee > 0n && item.chain === 'bitcoin'
-              ? `Fee ${formatAmount(entry.fee, unit)} ${symbol}`
+              ? t('Fee {amount} {symbol}', { amount: formatAmount(entry.fee, unit), symbol })
               : item.chain === 'bitcoin'
-                ? 'Bitcoin'
+                ? t('Bitcoin')
                 : symbol}
           </Text>
         </View>

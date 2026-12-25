@@ -3,6 +3,7 @@ import { unitOf, type CoinUnit } from './chain';
 import { fetchHistory, fetchTokenTransfers, type HistoryEntry } from './history';
 import type { NetworkConfig } from './networks';
 import { isNativeToken, tokensForNetwork } from './tokens';
+import { dateLocale, t } from '@/i18n';
 
 /**
  * Every movement in the wallet, across ether, its tokens and bitcoin — what the
@@ -126,9 +127,9 @@ export function groupActivity(items: ActivityItem[], now: Date = new Date()): Ac
     let title: string;
     if (when === null) title = 'Pending';
     else if (when.getFullYear() === now.getFullYear() && when.getMonth() === now.getMonth()) {
-      title = 'This month';
+      title = t('This month');
     } else {
-      title = when.toLocaleDateString('en-GB', {
+      title = when.toLocaleDateString(dateLocale(), {
         month: 'long',
         year: when.getFullYear() === now.getFullYear() ? undefined : 'numeric',
       });

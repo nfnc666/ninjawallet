@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { NinjaWordmark } from '@/components';
 import { Pop, PressableScale, Rise, useLoop } from '@/motion';
 import { colors, layout, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,18 +22,18 @@ const DOME_CUT = 1 - DOME_VISIBLE / DOME;
 
 const SLIDES = [
   {
-    title: 'Effortless to Exchange',
-    body: 'Select the assets you wish to sell and receive, enter the amount, and proceed with the exchange.',
+    title: msg('Effortless to Exchange'),
+    body: msg('Select the assets you wish to sell and receive, enter the amount, and proceed with the exchange.'),
     preview: 'swap',
   },
   {
-    title: 'Send and receive in seconds',
-    body: 'Scan a code or paste an address. You see the real network fee before anything is signed.',
+    title: msg('Send and receive in seconds'),
+    body: msg('Scan a code or paste an address. You see the real network fee before anything is signed.'),
     preview: 'send',
   },
   {
-    title: 'Your keys stay with you',
-    body: 'Twelve words, generated on this phone, encrypted with your passcode. No account and no server.',
+    title: msg('Your keys stay with you'),
+    body: msg('Twelve words, generated on this phone, encrypted with your passcode. No account and no server.'),
     preview: 'keys',
   },
 ] as const;
@@ -65,7 +66,7 @@ export default function Intro() {
             </Pop>
 
             <Rise delay={250} style={styles.continueBlock}>
-              <Text style={styles.continueLabel}>CONTINUE</Text>
+              <Text style={styles.continueLabel}>{t('CONTINUE')}</Text>
               <ContinueButton onPress={() => setSlide(0)} />
             </Rise>
           </>
@@ -108,7 +109,7 @@ function ContinueButton({ onPress }: { onPress: () => void }) {
   return (
     <PressableScale
       accessibilityRole="button"
-      accessibilityLabel="Continue"
+      accessibilityLabel={t('Continue')}
       onPress={onPress}
       pressedScale={0.92}
       style={styles.continueButton}
@@ -143,7 +144,7 @@ function Slide({
   return (
     <View style={styles.slide}>
       <Pressable accessibilityRole="button" onPress={onSkip} hitSlop={12} style={styles.skip}>
-        <Text style={styles.skipText}>Skip</Text>
+        <Text style={styles.skipText}>{t('Skip')}</Text>
       </Pressable>
 
       <Rise style={styles.phoneWrap} distance={30}>
@@ -151,8 +152,8 @@ function Slide({
       </Rise>
 
       <Rise delay={120} style={styles.copy}>
-        <Text style={styles.title}>{slide.title}</Text>
-        <Text style={styles.body}>{slide.body}</Text>
+        <Text style={styles.title}>{t(slide.title)}</Text>
+        <Text style={styles.body}>{t(slide.body)}</Text>
       </Rise>
 
       <View style={styles.dots}>
@@ -162,7 +163,7 @@ function Slide({
       </View>
 
       <Pressable accessibilityRole="button" onPress={onNext} hitSlop={12}>
-        <Text style={styles.next}>{last ? 'Get started' : 'Continue'}</Text>
+        <Text style={styles.next}>{last ? t('Get started') : t('Continue')}</Text>
       </Pressable>
     </View>
   );

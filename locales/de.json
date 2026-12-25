@@ -1,0 +1,4 @@
+{
+  "NSCameraUsageDescription": "Ninja Wallet verwendet die Kamera nur, um auf diesem Gerät Zahlungs-QR-Codes zu lesen.",
+  "NSFaceIDUsageDescription": "Ninja Wallet verwendet Face ID, um deine Wallet zu entsperren."
+}

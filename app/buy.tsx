@@ -19,6 +19,7 @@ import { formatFiat, nativePriceSymbol } from '@/wallet/prices';
 import { usePrices } from '@/wallet/usePrices';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { decimalMark, t } from '@/i18n';
 
 /**
  * figma 249:2370 ("buy coins") and 249:2438 ("sell coins").
@@ -35,7 +36,7 @@ export default function BuyOrSell() {
   const { network, addresses, currency } = useWallet();
 
   const availability = rampAvailability(network);
-  const verb = mode === 'buy' ? 'Buy' : 'Sell';
+  const verb = mode === 'buy' ? t('Buy') : t('Sell');
   const coin = network.currencySymbol;
   const fiat = findCurrency(currency) ?? { label: 'USD', symbol: '$' };
 
@@ -52,7 +53,7 @@ export default function BuyOrSell() {
     estimate === null
       ? '—'
       : mode === 'buy'
-        ? `~${estimate.toFixed(7).replace(/0+$/, '').replace(/\.$/, '')}`
+        ? `~${estimate.toFixed(7).replace(/0+$/, '').replace(/\.$/, '').replace('.', decimalMark())}`
         : `~${formatFiat(estimate, currency)}`;
 
   const open = () => {
@@ -71,7 +72,7 @@ export default function BuyOrSell() {
 
   return (
     <ScreenBackground glow>
-      <ScreenHeader title={`${verb} ${coin}`} />
+      <ScreenHeader title={mode === 'buy' ? t('Buy {coin}', { coin }) : t('Sell {coin}', { coin })} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -81,7 +82,7 @@ export default function BuyOrSell() {
         <View style={styles.segment}>
           {(['buy', 'sell'] as const).map((option) => {
             const selected = option === mode;
-            const label = option === 'buy' ? 'Buy' : 'Sell';
+            const label = option === 'buy' ? t('Buy') : t('Sell');
             return (
               <Pressable
                 key={option}
@@ -116,7 +117,7 @@ export default function BuyOrSell() {
         ) : (
           <>
             <Rise>
-              <Text style={styles.fieldLabel}>{mode === 'buy' ? 'I have' : 'I sell'}</Text>
+              <Text style={styles.fieldLabel}>{mode === 'buy' ? t('I have') : t('I sell')}</Text>
               <Card style={styles.amountCard}>
                 <View style={styles.badge}>
                   {mode === 'buy' ? (
@@ -134,7 +135,7 @@ export default function BuyOrSell() {
                   placeholder="0"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="decimal-pad"
-                  accessibilityLabel={`Amount in ${payLabel}`}
+                  accessibilityLabel={t('Amount in {payLabel}', { payLabel })}
                   style={styles.amountInput}
                 />
               </Card>
@@ -145,13 +146,13 @@ export default function BuyOrSell() {
                   <Text style={styles.rateText}>
                     {price !== undefined
                       ? `1 ${coin} = ${formatFiat(price, currency)}`
-                      : 'Price unavailable'}
+                      : t('Price unavailable')}
                   </Text>
                 </View>
               </View>
 
               <Text style={styles.fieldLabel}>
-                {mode === 'buy' ? `I want ${coin}` : 'I get about'}
+                {mode === 'buy' ? t('I want {coin}', { coin }) : t('I get about')}
               </Text>
               <Card style={styles.amountCard}>
                 <View style={styles.badge}>
@@ -168,41 +169,31 @@ export default function BuyOrSell() {
                   {estimateText}
                 </Text>
               </Card>
-              <Text style={styles.estimateNote}>
-                At the spot price, before the provider’s fees and spread. They quote the final
-                amount before you pay.
-              </Text>
+              <Text style={styles.estimateNote}>{t('At the spot price, before the provider’s fees and spread. They quote the final amount before you pay.')}</Text>
             </Rise>
 
             <Card style={styles.notice}>
               <Ionicons name="business-outline" size={20} color={colors.textMuted} />
               <Text style={styles.noticeText}>
                 {mode === 'buy'
-                  ? 'The purchase happens at a licensed provider, not in this app. They handle ' +
-                    'payment and identity checks, then send the coins straight to your address.'
-                  : 'The sale happens at a licensed provider. You send them coins from this ' +
-                    'wallet and they pay out to your bank — this app never holds your funds.'}
+                  ? t('The purchase happens at a licensed provider, not in this app. They handle payment and identity checks, then send the coins straight to your address.')
+                  : t('The sale happens at a licensed provider. You send them coins from this wallet and they pay out to your bank — this app never holds your funds.')}
               </Text>
             </Card>
 
             {addresses !== null ? (
               <Card style={styles.addressCard}>
                 <Text style={styles.addressLabel}>
-                  {mode === 'buy' ? 'Coins will arrive at' : 'Selling from'}
+                  {mode === 'buy' ? t('Coins will arrive at') : t('Selling from')}
                 </Text>
                 <Text style={styles.address}>{shortenAddress(addresses.evm, 12, 10)}</Text>
-                <Text style={styles.addressNote}>
-                  Filled in for you — check it matches before you pay.
-                </Text>
+                <Text style={styles.addressNote}>{t('Filled in for you — check it matches before you pay.')}</Text>
               </Card>
             ) : null}
 
             <Card style={styles.notice}>
               <Ionicons name="shield-checkmark-outline" size={20} color={colors.positive} />
-              <Text style={styles.noticeText}>
-                Your recovery phrase never leaves this device and is never shared with the
-                provider. No legitimate provider will ever ask for it.
-              </Text>
+              <Text style={styles.noticeText}>{t('Your recovery phrase never leaves this device and is never shared with the provider. No legitimate provider will ever ask for it.')}</Text>
             </Card>
           </>
         )}

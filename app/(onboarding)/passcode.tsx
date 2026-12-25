@@ -8,6 +8,7 @@ import { MIN_PASSCODE_LENGTH } from '@/wallet/keystore';
 import { clearDraftPhrase, getDraftPhrase } from '@/wallet/onboardingDraft';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /** Sets the passcode that encrypts the phrase, then writes the keystore. */
 export default function SetPasscode() {
@@ -61,34 +62,30 @@ export default function SetPasscode() {
         // Say so now. A wallet that silently lacks the gate its owner switched
         // on is worse than one that never offered it.
         Alert.alert(
-          'Face ID / fingerprint is not active',
-          'This device or app build would not set up biometric unlock, so the ' +
-            'wallet is protected by your passcode only. The Security screen shows the same.',
-          [{ text: 'OK', onPress: () => router.replace('/(wallet)') }],
+          t('Face ID / fingerprint is not active'),
+          t('This device or app build would not set up biometric unlock, so the wallet is protected by your passcode only. The Security screen shows the same.'),
+          [{ text: t('OK'), onPress: () => router.replace('/(wallet)') }],
           { cancelable: false },
         );
         return;
       }
       router.replace('/(wallet)');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not save the wallet.');
+      setError(caught instanceof Error ? caught.message : t('Could not save the wallet.'));
       setBusy(false);
     }
   };
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Set a passcode" />
+      <ScreenHeader title={t('Set a passcode')} />
 
       <View style={styles.body}>
-        <Text style={styles.headline}>Lock this wallet</Text>
-        <Text style={styles.subhead}>
-          The passcode encrypts your recovery phrase on this device. A long passphrase protects you
-          far better than six digits.
-        </Text>
+        <Text style={styles.headline}>{t('Lock this wallet')}</Text>
+        <Text style={styles.subhead}>{t('The passcode encrypts your recovery phrase on this device. A long passphrase protects you far better than six digits.')}</Text>
 
         <TextField
-          label="Passcode"
+          label={t('Passcode')}
           icon="lock-closed-outline"
           value={passcode}
           onChangeText={setPasscode}
@@ -96,29 +93,27 @@ export default function SetPasscode() {
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="newPassword"
-          placeholder={`At least ${MIN_PASSCODE_LENGTH} characters`}
-          error={tooShort ? `Use at least ${MIN_PASSCODE_LENGTH} characters.` : undefined}
+          placeholder={t('At least {MIN_PASSCODE_LENGTH} characters', { MIN_PASSCODE_LENGTH })}
+          error={tooShort ? t('Use at least {MIN_PASSCODE_LENGTH} characters.', { MIN_PASSCODE_LENGTH }) : undefined}
         />
 
         <TextField
-          label="Confirm passcode"
+          label={t('Confirm passcode')}
           icon="lock-closed-outline"
           value={confirmation}
           onChangeText={setConfirmation}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="Type it again"
-          error={mismatch ? 'The two entries do not match.' : undefined}
+          placeholder={t('Type it again')}
+          error={mismatch ? t('The two entries do not match.') : undefined}
         />
 
         {biometricsAvailable ? (
           <Card style={styles.biometrics}>
             <View style={styles.biometricsText}>
-              <Text style={styles.biometricsTitle}>Unlock with Face ID / fingerprint</Text>
-              <Text style={styles.biometricsBody}>
-                Unlock without typing your passcode. The passcode always works too.
-              </Text>
+              <Text style={styles.biometricsTitle}>{t('Unlock with Face ID / fingerprint')}</Text>
+              <Text style={styles.biometricsBody}>{t('Unlock without typing your passcode. The passcode always works too.')}</Text>
             </View>
             <Switch
               value={useBiometrics}
@@ -134,7 +129,7 @@ export default function SetPasscode() {
 
       <View style={styles.actions}>
         <Button
-          label="Create wallet"
+          label={t('Create wallet')}
           loading={busy}
           disabled={!canSubmit}
           onPress={handleSubmit}

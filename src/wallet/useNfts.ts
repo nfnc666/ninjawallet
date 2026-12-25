@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { fetchNfts, type NftItem } from './history';
 import type { NetworkConfig } from './networks';
+import { t } from '@/i18n';
 
 export interface NftsState {
   items: NftItem[];
@@ -50,7 +51,7 @@ export function useNfts(network: NetworkConfig, address: string | null): NftsSta
         setLoaded({
           key,
           items: [],
-          error: caught instanceof Error ? caught.message : 'Could not load your NFTs.',
+          error: caught instanceof Error ? caught.message : t('Could not load your NFTs.'),
         });
       })
       .finally(() => {

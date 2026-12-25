@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CurrencyCode } from './currency';
 import { DEFAULT_CURRENCY } from './currency';
 import { fetchPrices } from './prices';
+import { t } from '@/i18n';
 
 export interface PricesState {
   /** Spot prices by symbol, in the display currency. A symbol is absent when it has no price. */
@@ -66,7 +67,7 @@ export function usePrices(
         setLoaded({
           key,
           prices: {},
-          error: caught instanceof Error ? caught.message : 'Could not load prices.',
+          error: caught instanceof Error ? caught.message : t('Could not load prices.'),
         });
       })
       .finally(() => {

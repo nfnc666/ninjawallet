@@ -25,10 +25,18 @@ import {
 } from './keystore';
 import { DEFAULT_CURRENCY, isCurrencyCode, type CurrencyCode } from './currency';
 import { DEFAULT_NETWORK_ID, NETWORKS, type NetworkConfig, type NetworkId } from './networks';
+import {
+  resolveLanguage,
+  setActiveLanguage,
+  t,
+  type Language,
+  type LanguageChoice,
+} from '@/i18n';
 
 const NETWORK_PREF_KEY = 'ninjawallet.network.v1';
 const CURRENCY_PREF_KEY = 'ninjawallet.currency.v1';
 const HIDE_PREF_KEY = 'ninjawallet.hidebalances.v1';
+const LANGUAGE_PREF_KEY = 'ninjawallet.language.v1';
 
 /** Lock the wallet after this long in the background. */
 const AUTO_LOCK_MS = 2 * 60 * 1000;
@@ -79,6 +87,11 @@ interface WalletActions {
   forgetWallet: () => Promise<void>;
   setNetwork: (id: NetworkId) => Promise<void>;
   setCurrency: (code: CurrencyCode) => Promise<void>;
+  /** What the user picked for the app's language; "system" follows the device. */
+  languageChoice: LanguageChoice;
+  /** The language in use right now. */
+  language: Language;
+  setLanguageChoice: (choice: LanguageChoice) => Promise<void>;
   setHideBalances: (hidden: boolean) => Promise<void>;
   /** Re-reads secure storage after an 'error' state. */
   retryLoad: () => void;
@@ -99,6 +112,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [addresses, setAddresses] = useState<DerivedAddresses | null>(null);
   const [networkId, setNetworkId] = useState<NetworkId>(DEFAULT_NETWORK_ID);
   const [currency, setCurrencyState] = useState<CurrencyCode>(DEFAULT_CURRENCY);
+  const [languageChoice, setLanguageChoiceState] = useState<LanguageChoice>('system');
   const [storageError, setStorageError] = useState<string | null>(null);
   const [biometricGate, setBiometricGate] = useState<boolean | null>(null);
   const [faceUnlock, setFaceUnlockState] = useState(false);
@@ -116,12 +130,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const [exists, meta, savedNetwork, savedCurrency, savedHide] = await Promise.all([
+        const [exists, meta, savedNetwork, savedCurrency, savedHide, savedLanguage] = await Promise.all([
           hasWallet(),
           readWalletMeta(),
           SecureStore.getItemAsync(NETWORK_PREF_KEY),
           SecureStore.getItemAsync(CURRENCY_PREF_KEY),
           SecureStore.getItemAsync(HIDE_PREF_KEY),
+          SecureStore.getItemAsync(LANGUAGE_PREF_KEY),
         ]);
         if (cancelled) return;
 
@@ -136,6 +151,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setCurrencyState(savedCurrency);
         }
         setHideBalancesState(savedHide === '1');
+        if (savedLanguage === 'en' || savedLanguage === 'de') {
+          setActiveLanguage(savedLanguage);
+          setLanguageChoiceState(savedLanguage);
+        }
         setStorageError(null);
         setStatus(exists ? 'locked' : 'no-wallet');
       } catch (caught) {
@@ -144,7 +163,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         // storage we do not know whether a wallet exists, and sending the user
         // into onboarding would let a new keystore overwrite the old one.
         setStorageError(
-          caught instanceof Error ? caught.message : 'Secure storage is unavailable.',
+          caught instanceof Error ? caught.message : t('Secure storage is unavailable.'),
         );
         setStatus('error');
       }
@@ -263,6 +282,17 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     await SecureStore.setItemAsync(NETWORK_PREF_KEY, id).catch(() => undefined);
   }, []);
 
+  const setLanguageChoice = useCallback(async (choice: LanguageChoice) => {
+    // The table is switched before the state, so the render this causes
+    // already reads the new language.
+    setActiveLanguage(resolveLanguage(choice));
+    setLanguageChoiceState(choice);
+    await (choice === 'system'
+      ? SecureStore.deleteItemAsync(LANGUAGE_PREF_KEY)
+      : SecureStore.setItemAsync(LANGUAGE_PREF_KEY, choice)
+    ).catch(() => undefined);
+  }, []);
+
   const setCurrency = useCallback(async (code: CurrencyCode) => {
     setCurrencyState(code);
     // A display preference: failing to save it must not strand the screen
@@ -282,7 +312,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const withPhrase = useCallback(async <T,>(fn: (phrase: string) => Promise<T>): Promise<T> => {
     const phrase = phraseRef.current;
-    if (phrase === null) throw new Error('Wallet is locked.');
+    if (phrase === null) throw new Error(t('Wallet is locked.'));
     return fn(phrase);
   }, []);
 
@@ -313,6 +343,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       forgetWallet,
       setNetwork,
       setCurrency,
+      languageChoice,
+      language: resolveLanguage(languageChoice),
+      setLanguageChoice,
       setHideBalances,
       withPhrase,
       retryLoad,
@@ -337,6 +370,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       forgetWallet,
       setNetwork,
       setCurrency,
+      languageChoice,
+      setLanguageChoice,
       setHideBalances,
       withPhrase,
       retryLoad,
@@ -348,6 +383,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
 export function useWallet(): WalletContextValue {
   const value = useContext(WalletContext);
-  if (value === null) throw new Error('useWallet must be used inside a WalletProvider.');
+  if (value === null) throw new Error(t('useWallet must be used inside a WalletProvider.'));
   return value;
 }

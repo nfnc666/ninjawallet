@@ -20,6 +20,9 @@ const mockUseEffect = useEffect;
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 const mockParams = { symbol: 'SepoliaETH' };
 const mockWallet = {
+  languageChoice: 'system' as 'system' | 'en' | 'de',
+  language: 'en' as 'en' | 'de',
+  setLanguageChoice: jest.fn(),
   status: 'unlocked' as const,
   addresses: {
     evm: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94',
@@ -929,7 +932,7 @@ describe('menu', () => {
   it('reaches every screen off the tab bar, and offers nothing without a server', () => {
     const tree = render(Menu as React.ComponentType);
     const text = textOf(tree.root);
-    for (const label of ['Assets', "NFT's", 'Staking', 'Security', 'History', 'Setting', 'Support']) {
+    for (const label of ['Assets', 'NFTs', 'Staking', 'Security', 'History', 'Settings', 'Support']) {
       expect(text).toContain(label);
     }
     expect(text).not.toMatch(/refer/i);
@@ -938,7 +941,7 @@ describe('menu', () => {
   it('opens settings from the Setting shortcut', () => {
     const tree = render(Menu as React.ComponentType);
     act(() => {
-      tree.root.findByProps({ accessibilityLabel: 'Setting' }).props.onPress();
+      tree.root.findByProps({ accessibilityLabel: 'Settings' }).props.onPress();
     });
     expect(mockRouter.push).toHaveBeenCalledWith('/(wallet)/settings');
   });
@@ -1187,5 +1190,132 @@ describe('swap', () => {
     act(() => tree.root.findByProps({ accessibilityLabel: 'Swap direction' }).props.onPress());
     act(() => tree.root.findAllByProps({ accessibilityLabel: 'Use maximum' })[0]?.props.onPress());
     expect(tree.root.findByProps({ accessibilityLabel: 'From amount' }).props.value).toBe('250');
+  });
+});
+
+describe('every screen speaks the chosen language', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { setActiveLanguage } = require('@/i18n') as typeof import('@/i18n');
+  const SCREENS: [string, () => React.ComponentType, (() => void)?][] = [
+    ['intro', () => require('../(onboarding)/intro').default],
+    ['welcome', () => require('../(onboarding)/welcome').default],
+    ['create', () => require('../(onboarding)/create').default],
+    ['restore', () => require('../(onboarding)/restore').default],
+    ['backup', () => require('../(onboarding)/backup').default],
+    ['verify', () => require('../(onboarding)/verify').default],
+    ['passcode', () => require('../(onboarding)/passcode').default],
+    ['unlock', () => require('../(onboarding)/unlock').default],
+    ['home', () => require('../(wallet)/index').default],
+    ['home on the testnet', () => require('../(wallet)/index').default, () => (mockWallet.network = NETWORKS.sepolia)],
+    ['menu', () => require('../(wallet)/menu').default],
+    ['settings', () => require('../(wallet)/settings').default],
+    ['swap', () => require('../(wallet)/swap').default],
+    ['swap on the testnet', () => require('../(wallet)/swap').default, () => (mockWallet.network = NETWORKS.sepolia)],
+    ['assets', () => require('../assets').default],
+    ['bitcoin import', () => require('../bitcoin/import').default],
+    ['bitcoin settings', () => require('../bitcoin/settings').default],
+    ['buy', () => require('../buy').default],
+    ['buy on the testnet', () => require('../buy').default, () => (mockWallet.network = NETWORKS.sepolia)],
+    ['coin', () => require('../coin/[symbol]').default, () => (mockParams.symbol = 'ETH')],
+    ['coin: bitcoin', () => require('../coin/[symbol]').default, () => (mockParams.symbol = 'BTC')],
+    ['coin on the testnet', () => require('../coin/[symbol]').default, () => (mockWallet.network = NETWORKS.sepolia)],
+    ['currency', () => require('../currency').default],
+    ['history', () => require('../history').default],
+    ['language', () => require('../language').default],
+    ['market', () => require('../market').default],
+    ['network', () => require('../network').default],
+    ['nfts', () => require('../nfts').default],
+    ['privacy', () => require('../privacy').default],
+    ['receive', () => require('../receive/[symbol]').default, () => (mockParams.symbol = 'ETH')],
+    ['receive: bitcoin', () => require('../receive/[symbol]').default, () => (mockParams.symbol = 'BTC')],
+    ['security', () => require('../security').default],
+    ['send', () => require('../send/[symbol]').default, () => (mockParams.symbol = 'ETH')],
+    ['send: bitcoin', () => require('../send/[symbol]').default, () => (mockParams.symbol = 'BTC')],
+    ['stake', () => require('../stake').default],
+    ['support', () => require('../support').default],
+    ['terms', () => require('../terms').default],
+  ];
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  // Names that are the same in every language: coins, networks, brands, units.
+  const SAME_EVERYWHERE = new RegExp(
+    '^(' +
+      [
+        'Ethereum|Bitcoin|Sepolia|Testnet|SepoliaETH|Ether|Tether|Dai|Coin|Wrapped|Polygon|Arbitrum|One',
+        'Base|Optimism|Ninja|Wallet|Transak|KyberSwap|CoinGecko|Blockscout|PublicNode|mempool|space',
+        'IPFS|gateway|Face|Deutsch|English|SegWit|sat|BIP|ETH|BTC|USD|USDC|USDT|DAI|WETH|POL|EUR|GBP',
+        'Dogecoin|Solana|Cardano|XRP|DOGE|SOL|ADA|NFT|QR|Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov',
+      ].join('|') +
+      ')$',
+    'i',
+  );
+
+  const untranslated = (text: string): string[] => {
+    let rest = text;
+    // Innermost marks first, so a translated sentence inside another is handled.
+    for (let previous = ''; previous !== rest; ) {
+      previous = rest;
+      rest = rest.replace(/⟦[^⟦⟧]*⟧/g, ' ');
+    }
+    rest = rest.replace(/\b(0x[0-9a-fA-F.…]+|bc1[0-9a-z.…]+|https?:\S+|[\w-]+\.(com|io|org|space))\b/g, ' ');
+    return (rest.match(/[A-Za-zÀ-ÿ]{3,}/g) ?? []).filter((word) => !SAME_EVERYWHERE.test(word));
+  };
+
+  afterEach(() => setActiveLanguage('en'));
+
+  it.each(SCREENS)('%s', (_name, load, arrange) => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockTokens.balances = { USDC: parseUnits('250', 6) };
+    mockPrices.prices = { ETH: 2_000, USDC: 1, BTC: 40_000 };
+    arrange?.();
+    setActiveLanguage('pseudo');
+    const tree = render(load());
+    const missed: string[] = [];
+    for (const node of tree.root.findAll(() => true)) {
+      const strings: string[] = [];
+      if ((node.type as unknown) === 'Text') {
+        strings.push(node.children.filter((child): child is string => typeof child === 'string').join(''));
+      }
+      for (const prop of ['accessibilityLabel', 'placeholder', 'accessibilityHint']) {
+        if (typeof node.props[prop] === 'string') strings.push(node.props[prop] as string);
+      }
+      for (const text of strings) if (untranslated(text).length > 0) missed.push(text);
+    }
+    expect([...new Set(missed)]).toEqual([]);
+  });
+});
+
+describe('language', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { setActiveLanguage } = require('@/i18n') as typeof import('@/i18n');
+  const Language = () => require('../language').default();
+  const Portfolio = () => require('../(wallet)/index').default();
+  /* eslint-enable @typescript-eslint/no-require-imports */
+
+  afterEach(() => setActiveLanguage('en'));
+
+  it('offers the device language and each language under its own name', () => {
+    const text = textOf(render(Language as React.ComponentType).root);
+    expect(text).toContain('Device language');
+    expect(text).toContain('English');
+    expect(text).toContain('Deutsch');
+  });
+
+  it('saves the language that was picked', () => {
+    const tree = render(Language as React.ComponentType);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Deutsch' }).props.onPress());
+    expect(mockWallet.setLanguageChoice).toHaveBeenCalledWith('de');
+  });
+
+  it('shows the wallet in German, with German numbers, once German is active', () => {
+    mockWallet.network = NETWORKS.ethereum;
+    mockPrices.prices = { ETH: 2_000, BTC: 40_000 };
+    setActiveLanguage('de');
+    const text = textOf(render(Portfolio as React.ComponentType).root);
+    expect(text).toContain('Gesamtguthaben');
+    expect(text).toContain('Senden');
+    expect(text).toContain('1,5 ETH');
+    expect(text).toMatch(/3\.000,00\s\$/);
+    expect(text).not.toContain('Total balance');
   });
 });

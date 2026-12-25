@@ -8,6 +8,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { t } from '@/i18n';
 
 /**
  * Motion for the app, in one place.
@@ -252,7 +253,7 @@ export function Skeleton({ width, height, radius = 8, style }: SkeletonProps) {
 
   return (
     <Animated.View
-      accessibilityLabel="Loading"
+      accessibilityLabel={t('Loading')}
       style={[
         {
           width,

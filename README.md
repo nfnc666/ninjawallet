@@ -137,7 +137,7 @@ Optional configuration, all via `EXPO_PUBLIC_*` env vars:
 Checks:
 
 ```bash
-npm test           # 553 tests, incl. BIP-39/44/84 vectors
+npm test           # 607 tests, incl. BIP-39/44/84 vectors
 npm run typecheck
 npm run lint
 ```
@@ -172,6 +172,7 @@ Store review and what only the account holder can fill in, and
 | Bitcoin send | Real — coin selection, chosen fee rate, P2WPKH signing by @scure/btc-signer, mainnet only |
 | Bitcoin private-key import | Real sweep — compressed WIF only; moves the coins into this wallet, never stores the key |
 | Swap | Real — KyberSwap aggregator, no key needed, real networks only; the transaction is decoded and checked before signing; optional disclosed operator fee |
+| Languages | English and German — follows the device, or set under Settings → Language |
 | Networks | Ethereum, Arbitrum One, Base, Optimism, Polygon, Sepolia testnet — picker under Settings → Network |
 | Spot prices and portfolio total | Real — live feed, names what it could not price |
 | Price charts | Real — 24H…1Y series, touch to scrub, mainnet only |

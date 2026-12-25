@@ -18,6 +18,7 @@ import { Pop } from '@/motion';
 import { useNfts } from '@/wallet/useNfts';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 249:2656 ("nft gallery") — a grid of the collectibles this address
@@ -29,7 +30,7 @@ export default function NftGallery() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Gallery" />
+      <ScreenHeader title={t('Gallery')} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -41,7 +42,7 @@ export default function NftGallery() {
         {error !== null ? (
           <Card style={styles.notice}>
             <Text style={styles.noticeText}>{error}</Text>
-            <Button label="Try again" variant="ghost" onPress={refresh} />
+            <Button label={t('Try again')} variant="ghost" onPress={refresh} />
           </Card>
         ) : loading && items.length === 0 ? (
           <ActivityIndicator color={colors.text} style={styles.spinner} />
@@ -56,13 +57,11 @@ export default function NftGallery() {
                 style={styles.welcome}
               >
                 <NinjaLogo size={84} />
-                <Text style={styles.welcomeKicker}>Welcome to your</Text>
-                <Text style={styles.welcomeTitle}>NFT Gallery</Text>
+                <Text style={styles.welcomeKicker}>{t('Welcome to your')}</Text>
+                <Text style={styles.welcomeTitle}>{t('NFT Gallery')}</Text>
               </LinearGradient>
             </Pop>
-            <Text style={styles.emptyText}>
-              NFTs you receive on {network.name} will appear here
-            </Text>
+            <Text style={styles.emptyText}>{t('NFTs you receive on {name} will appear here', { name: network.name })}</Text>
           </View>
         ) : (
           <View style={styles.grid}>
@@ -101,11 +100,7 @@ export default function NftGallery() {
           </View>
         )}
 
-        <Text style={styles.disclaimer}>
-          Names and images come from each contract&apos;s own metadata, which its deployer controls.
-          Treat an unexpected NFT as spam: opening links from one is how wallet-drainer scams
-          start.
-        </Text>
+        <Text style={styles.disclaimer}>{t('Names and images come from each contract\'s own metadata, which its deployer controls. Treat an unexpected NFT as spam: opening links from one is how wallet-drainer scams start.')}</Text>
       </ScrollView>
     </ScreenBackground>
   );

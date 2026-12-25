@@ -1,4 +1,5 @@
 import type { NetworkConfig } from './networks';
+import { t } from '@/i18n';
 
 /**
  * Fiat on- and off-ramp handoff.
@@ -24,8 +25,7 @@ export function rampAvailability(network: NetworkConfig): RampAvailability {
     return {
       available: false,
       reason:
-        `${network.name} coins are free from a faucet and have no market, so there is nothing ` +
-        'to buy or sell. Pick a real network under Settings › Network.',
+        t('{name} coins are free from a faucet and have no market, so there is nothing to buy or sell. Pick a real network under Settings › Network.', { name: network.name }),
     };
   }
   return { available: true };

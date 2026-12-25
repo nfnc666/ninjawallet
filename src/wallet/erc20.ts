@@ -4,6 +4,7 @@ import { getProvider, type FeeQuote } from './chain';
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkId } from './networks';
 import { isNativeToken, type Token } from './tokens';
+import { t } from '@/i18n';
 
 /**
  * The slice of ERC-20 this wallet uses. Deliberately small: every function
@@ -55,7 +56,7 @@ export async function getTokenBalances(
   // Every call failing is the node failing, not a set of zero balances: say
   // so, or the screens waiting on these numbers wait forever.
   if (tokens.length > 0 && Object.keys(balances).length === 0) {
-    throw new Error('Token balances could not be read. Check your connection and try again.');
+    throw new Error(t('Token balances could not be read. Check your connection and try again.'));
   }
   return balances;
 }
@@ -76,9 +77,9 @@ export async function quoteTokenTransfer(params: {
   amount: bigint;
 }): Promise<FeeQuote> {
   const { networkId, token, from, to, amount } = params;
-  if (isNativeToken(token)) throw new Error('Use quoteTransfer for the native coin.');
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
-  if (amount <= 0n) throw new Error('Amount must be greater than zero.');
+  if (isNativeToken(token)) throw new Error(t('Use quoteTransfer for the native coin.'));
+  if (!isAddress(to)) throw new Error(t('That is not a valid address.'));
+  if (amount <= 0n) throw new Error(t('Amount must be greater than zero.'));
 
   const provider = getProvider(networkId);
   const erc20 = new Contract(token.address, ERC20_ABI, provider);
@@ -91,7 +92,7 @@ export async function quoteTokenTransfer(params: {
   ]);
 
   if (tokenBalance < amount) {
-    throw new Error(`Not enough ${token.symbol} for this transfer.`);
+    throw new Error(t('Not enough {symbol} for this transfer.', { symbol: token.symbol }));
   }
 
   // Estimated against the real sender, so a token that would revert on this
@@ -101,14 +102,13 @@ export async function quoteTokenTransfer(params: {
   const maxFeePerGas = feeData.maxFeePerGas ?? feeData.gasPrice;
   const maxPriorityFeePerGas = feeData.maxPriorityFeePerGas ?? 0n;
   if (maxFeePerGas === null) {
-    throw new Error('The node did not return a gas price. Try again in a moment.');
+    throw new Error(t('The node did not return a gas price. Try again in a moment.'));
   }
 
   const maxFee = gasLimit * maxFeePerGas;
   if (nativeBalance < maxFee) {
     throw new Error(
-      `Not enough ${NETWORKS[networkId].currencySymbol} to pay the network fee. ` +
-        `Sending ${token.symbol} still costs gas in ${NETWORKS[networkId].currencySymbol}.`,
+      t('Not enough {currencySymbol} to pay the network fee. Sending {symbol} still costs gas in {currencySymbol2}.', { currencySymbol: NETWORKS[networkId].currencySymbol, symbol: token.symbol, currencySymbol2: NETWORKS[networkId].currencySymbol }),
     );
   }
 
@@ -130,9 +130,9 @@ export async function sendToken(params: {
   amount: bigint;
 }): Promise<TransactionResponse> {
   const { networkId, phrase, accountIndex = 0, token, to, amount } = params;
-  if (isNativeToken(token)) throw new Error('Use sendNativeCoin for the native coin.');
-  if (!isAddress(to)) throw new Error('That is not a valid address.');
-  if (amount <= 0n) throw new Error('Amount must be greater than zero.');
+  if (isNativeToken(token)) throw new Error(t('Use sendNativeCoin for the native coin.'));
+  if (!isAddress(to)) throw new Error(t('That is not a valid address.'));
+  if (amount <= 0n) throw new Error(t('Amount must be greater than zero.'));
 
   const provider = getProvider(networkId);
   const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);

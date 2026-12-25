@@ -14,6 +14,7 @@ import { ERC20_ABI } from './erc20';
 import { deriveEvmWallet } from './derivation';
 import { NETWORKS, type NetworkId } from './networks';
 import { isNativeToken, networkSupportsSwap, type Token } from './tokens';
+import { decimalMark, t } from '@/i18n';
 
 /**
  * Swapping through the KyberSwap aggregator.
@@ -173,11 +174,11 @@ export interface SwapQuote {
 /** Validates a slippage setting before it reaches a quote. */
 export function assertSlippage(bps: number): void {
   if (!Number.isInteger(bps) || bps <= 0) {
-    throw new Error('Slippage must be a positive whole number of basis points.');
+    throw new Error(t('Slippage must be a positive whole number of basis points.'));
   }
   if (bps > MAX_SLIPPAGE_BPS) {
     throw new Error(
-      `Slippage above ${MAX_SLIPPAGE_BPS / 100}% is refused — it invites a sandwich attack.`,
+      t('Slippage above {value}% is refused — it invites a sandwich attack.', { value: MAX_SLIPPAGE_BPS / 100 }),
     );
   }
 }
@@ -204,18 +205,18 @@ function toBigInt(value: unknown, field: string): bigint {
   if (typeof value === 'bigint') return value;
   if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
   if (typeof value === 'number' && Number.isInteger(value)) return BigInt(value);
-  throw new SwapUnavailableError(`Quote is missing a usable ${field}.`);
+  throw new SwapUnavailableError(t('Quote is missing a usable {field}.', { field }));
 }
 
 async function readJson<T>(response: Response): Promise<T> {
   // The keyless service limits requests per address; it clears on its own.
   if (response.status === 429) {
-    throw new SwapUnavailableError('The swap service is busy. Try again in a moment.');
+    throw new SwapUnavailableError(t('The swap service is busy. Try again in a moment.'));
   }
   try {
     return (await response.json()) as T;
   } catch {
-    throw new SwapUnavailableError(`Quote service returned ${response.status}.`);
+    throw new SwapUnavailableError(t('Quote service returned {status}.', { status: response.status }));
   }
 }
 
@@ -242,14 +243,14 @@ export async function fetchSwapQuote(params: {
   const slippageBps = params.slippageBps ?? DEFAULT_SLIPPAGE_BPS;
 
   assertSlippage(slippageBps);
-  if (sellAmount <= 0n) throw new Error('Amount must be greater than zero.');
+  if (sellAmount <= 0n) throw new Error(t('Amount must be greater than zero.'));
   if (sameAddress(sellToken.address, buyToken.address)) {
-    throw new Error('Pick two different tokens.');
+    throw new Error(t('Pick two different tokens.'));
   }
   const chain = SWAP_CHAINS[networkId];
   if (!networkSupportsSwap(networkId) || chain === undefined) {
     throw new SwapUnavailableError(
-      `Swapping is not available on ${NETWORKS[networkId].name}. Pick a real network under Settings › Network.`,
+      t('Swapping is not available on {name}. Pick a real network under Settings › Network.', { name: NETWORKS[networkId].name }),
     );
   }
 
@@ -275,12 +276,12 @@ export async function fetchSwapQuote(params: {
   if (!routeResponse.ok || route.code !== 0 || route.data == null) {
     // The service answers an unroutable pair or amount with an error code.
     if (routeResponse.ok || routeResponse.status === 400 || routeResponse.status === 404) {
-      throw new SwapUnavailableError('No route with enough liquidity for that amount.');
+      throw new SwapUnavailableError(t('No route with enough liquidity for that amount.'));
     }
-    throw new SwapUnavailableError(`Quote service returned ${routeResponse.status}.`);
+    throw new SwapUnavailableError(t('Quote service returned {status}.', { status: routeResponse.status }));
   }
   if (route.data.routeSummary == null || typeof route.data.routeSummary !== 'object') {
-    throw new SwapUnavailableError('Quote did not include a route.');
+    throw new SwapUnavailableError(t('Quote did not include a route.'));
   }
 
   const buildResponse = await fetch(`${base}/route/build`, {
@@ -297,32 +298,32 @@ export async function fetchSwapQuote(params: {
   if (!buildResponse.ok || built.code !== 0 || built.data == null) {
     throw new SwapUnavailableError(
       buildResponse.ok
-        ? 'The route could not be turned into a transaction. Try again.'
-        : `Quote service returned ${buildResponse.status}.`,
+        ? t('The route could not be turned into a transaction. Try again.')
+        : t('Quote service returned {status}.', { status: buildResponse.status }),
     );
   }
 
   const raw = built.data;
   if (typeof raw.routerAddress !== 'string' || typeof raw.data !== 'string') {
-    throw new SwapUnavailableError('Quote did not include a transaction to sign.');
+    throw new SwapUnavailableError(t('Quote did not include a transaction to sign.'));
   }
   if (!isRouter(raw.routerAddress)) {
-    throw new SwapUnavailableError('Quote targets an unknown contract — refusing to sign it.');
+    throw new SwapUnavailableError(t('Quote targets an unknown contract — refusing to sign it.'));
   }
 
   const swap = decodeSwap(raw.data);
   if (swap === null) {
-    throw new SwapUnavailableError('Quote carries a transaction this wallet cannot read — refusing it.');
+    throw new SwapUnavailableError(t('Quote carries a transaction this wallet cannot read — refusing it.'));
   }
   if (
     !sameAddress(swap.srcToken, sellToken.address) ||
     !sameAddress(swap.dstToken, buyToken.address) ||
     swap.amount !== sellAmount
   ) {
-    throw new SwapUnavailableError('Quote does not match what was asked for — refusing to sign it.');
+    throw new SwapUnavailableError(t('Quote does not match what was asked for — refusing to sign it.'));
   }
   if (!sameAddress(swap.dstReceiver, taker)) {
-    throw new SwapUnavailableError('Quote would pay someone else — refusing to sign it.');
+    throw new SwapUnavailableError(t('Quote would pay someone else — refusing to sign it.'));
   }
 
   // Nobody is paid a fee except the operator this build names, and no more
@@ -335,24 +336,24 @@ export async function fetchSwapQuote(params: {
         sameAddress(swap.feeReceivers[0] as string, operatorFee.recipient) &&
         swap.feeAmounts[0] === BigInt(operatorFee.bps);
   if (!feeIsExpected) {
-    throw new SwapUnavailableError('Quote carries a fee this wallet did not ask for — refusing it.');
+    throw new SwapUnavailableError(t('Quote carries a fee this wallet did not ask for — refusing it.'));
   }
 
-  const buyAmount = toBigInt(raw.amountOut, 'output amount');
+  const buyAmount = toBigInt(raw.amountOut, t('output amount'));
   const minBuyAmount = swap.minReturnAmount;
 
   // The floor is read from the calldata itself. It must sit at or under the
   // expected output, and no lower than the chosen slippage allows.
   const lowestAllowed = (buyAmount * BigInt(10_000 - slippageBps)) / 10_000n;
   if (minBuyAmount > buyAmount || minBuyAmount + 1n < lowestAllowed || minBuyAmount === 0n) {
-    throw new SwapUnavailableError('Quote is inconsistent — refusing to sign it.');
+    throw new SwapUnavailableError(t('Quote is inconsistent — refusing to sign it.'));
   }
 
   // Selling the native coin sends exactly that much with the call; selling a
   // token sends none.
   const value = toBigIntOrZero(raw.transactionValue);
   if (value !== (isNativeToken(sellToken) ? sellAmount : 0n)) {
-    throw new SwapUnavailableError('Quote sends the wrong amount — refusing to sign it.');
+    throw new SwapUnavailableError(t('Quote sends the wrong amount — refusing to sign it.'));
   }
 
   let allowanceShortfall: bigint | null = null;
@@ -438,8 +439,8 @@ export async function approveExactAmount(params: {
   amount: bigint;
 }): Promise<TransactionResponse> {
   const { networkId, phrase, accountIndex = 0, token, spender, amount } = params;
-  if (isNativeToken(token)) throw new Error('The native coin does not need approval.');
-  if (amount <= 0n) throw new Error('Approval amount must be greater than zero.');
+  if (isNativeToken(token)) throw new Error(t('The native coin does not need approval.'));
+  if (amount <= 0n) throw new Error(t('Approval amount must be greater than zero.'));
 
   const provider = getProvider(networkId);
   const signer = deriveEvmWallet(phrase, accountIndex).connect(provider);
@@ -503,7 +504,7 @@ export async function executeSwap(params: {
   const { networkId, phrase, accountIndex = 0, quote } = params;
 
   if (needsApproval(quote)) {
-    throw new Error('Approve the token before swapping.');
+    throw new Error(t('Approve the token before swapping.'));
   }
 
   const provider = getProvider(networkId);
@@ -527,7 +528,7 @@ export async function executeSwap(params: {
 /** Parses a user-typed token amount into base units. */
 export function parseTokenAmount(input: string, token: Token): bigint {
   const cleaned = input.trim().replace(',', '.');
-  if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error('Enter a valid amount.');
+  if (!/^\d*\.?\d+$/.test(cleaned)) throw new Error(t('Enter a valid amount.'));
   return parseUnits(cleaned, token.decimals);
 }
 
@@ -537,5 +538,5 @@ export function formatTokenAmount(amount: bigint, token: Token, decimals = 6): s
   const [whole, fraction = ''] = full.split('.');
   if (fraction === '' || decimals === 0) return whole ?? '0';
   const trimmed = fraction.slice(0, decimals).replace(/0+$/, '');
-  return trimmed === '' ? (whole ?? '0') : `${whole}.${trimmed}`;
+  return trimmed === '' ? (whole ?? '0') : `${whole}${decimalMark()}${trimmed}`;
 }

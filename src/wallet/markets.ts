@@ -1,5 +1,6 @@
 import { DEFAULT_CURRENCY, type CurrencyCode } from './currency';
 import { marketIdFor, PriceUnavailableError } from './prices';
+import { t } from '@/i18n';
 
 /**
  * Market list for the design's "top gainers" screen.
@@ -63,15 +64,15 @@ export async function fetchMarkets(
     response = await fetch(`${MARKETS_API_URL}?${query}`, { headers });
   } catch (caught) {
     throw new PriceUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the price service.',
+      caught instanceof Error ? caught.message : t('Could not reach the price service.'),
     );
   }
 
   if (response.status === 429) {
-    throw new PriceUnavailableError('Price service is rate limiting. Try again shortly.');
+    throw new PriceUnavailableError(t('Price service is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new PriceUnavailableError(`Price service returned ${response.status}.`);
+    throw new PriceUnavailableError(t('Price service returned {status}.', { status: response.status }));
   }
 
   const body = (await response.json()) as RawMarket[] | null;

@@ -9,6 +9,7 @@ import {
   type Utxo,
   verifyCoins,
 } from './bitcoinSend';
+import { t } from '@/i18n';
 
 /**
  * Moving coins from a private key held elsewhere — a paper wallet, a Bitcoin
@@ -76,20 +77,20 @@ export class SweepKeyError extends Error {
  */
 export function decodePrivateKey(input: string): Uint8Array {
   const wif = input.trim();
-  if (wif === '') throw new SweepKeyError('Paste or scan a private key.');
+  if (wif === '') throw new SweepKeyError(t('Paste or scan a private key.'));
   if (/^5[1-9A-HJ-NP-Za-km-z]{50}$/.test(wif)) {
     throw new SweepKeyError(
-      'That is an uncompressed key (it starts with 5). This wallet can only import compressed keys, which start with K or L.',
+      t('That is an uncompressed key (it starts with 5). This wallet can only import compressed keys, which start with K or L.'),
     );
   }
   if (/^[9c][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(wif)) {
-    throw new SweepKeyError('That is a testnet key. Only mainnet keys can be imported.');
+    throw new SweepKeyError(t('That is a testnet key. Only mainnet keys can be imported.'));
   }
   try {
     return btc.WIF(btc.NETWORK).decode(wif);
   } catch {
     // The checksum is what catches a mistyped character.
-    throw new SweepKeyError('That is not a valid private key. Check it was copied completely.');
+    throw new SweepKeyError(t('That is not a valid private key. Check it was copied completely.'));
   }
 }
 
@@ -159,9 +160,9 @@ export function planSweep(params: {
   feeRate: number;
 }): SweepPlan {
   const { to, feeRate } = params;
-  if (!Number.isFinite(feeRate) || feeRate < 1) throw new Error('The fee rate is not valid.');
+  if (!Number.isFinite(feeRate) || feeRate < 1) throw new Error(t('The fee rate is not valid.'));
   if (feeRate > MAX_FEE_RATE) {
-    throw new Error(`A fee rate of ${feeRate} sat/vB is far above anything real. Not signing.`);
+    throw new Error(t('A fee rate of {feeRate} sat/vB is far above anything real. Not signing.', { feeRate }));
   }
 
   const outputScript = outputScriptFor(to);
@@ -171,8 +172,8 @@ export function planSweep(params: {
   if (worthSpending.length === 0) {
     throw new Error(
       params.inputs.length === 0
-        ? 'There are no confirmed coins on this key.'
-        : 'The coins on this key are worth less than the fee to move them.',
+        ? t('There are no confirmed coins on this key.')
+        : t('The coins on this key are worth less than the fee to move them.'),
     );
   }
 
@@ -188,7 +189,7 @@ export function planSweep(params: {
 
   if (amount < DUST_SATS) {
     throw new Error(
-      `After the ${fee} satoshi fee, less than ${DUST_SATS} satoshis would arrive, which the network does not relay.`,
+      t('After the {fee} satoshi fee, less than {DUST_SATS} satoshis would arrive, which the network does not relay.', { fee, DUST_SATS }),
     );
   }
 
@@ -223,7 +224,7 @@ export async function signSweep(params: {
     for (const input of plan.inputs) {
       const details = sources[input.source];
       if (details.address !== input.address) {
-        throw new Error('A coin in the plan is not on an address this key controls.');
+        throw new Error(t('A coin in the plan is not on an address this key controls.'));
       }
       if (input.source === 'p2pkh') {
         tx.addInput({
@@ -254,7 +255,7 @@ export async function signSweep(params: {
     tx.finalize();
 
     if (tx.fee !== plan.fee) {
-      throw new Error('The signed transaction pays a different fee than the one reviewed.');
+      throw new Error(t('The signed transaction pays a different fee than the one reviewed.'));
     }
     return { hex: tx.hex, txid: tx.id, vsize: tx.vsize };
   } finally {

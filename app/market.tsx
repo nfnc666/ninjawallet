@@ -14,6 +14,7 @@ import { fetchMarkets, searchMarkets, topGainers, type MarketCoin } from '@/wall
 import { formatFiat } from '@/wallet/prices';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { formatNumber, t } from '@/i18n';
 
 /**
  * figma 249:1067 ("search action / top gainers") — search field over a ranked
@@ -47,7 +48,7 @@ export default function Market() {
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
-        setError(caught instanceof Error ? caught.message : 'Could not load market data.');
+        setError(caught instanceof Error ? caught.message : t('Could not load market data.'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -68,12 +69,12 @@ export default function Market() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Markets" />
+      <ScreenHeader title={t('Markets')} />
 
       <TextField
         value={query}
         onChangeText={setQuery}
-        placeholder="Search…"
+        placeholder={t('Search…')}
         icon="search"
         autoCapitalize="none"
         autoCorrect={false}
@@ -101,14 +102,14 @@ export default function Market() {
         }
       >
         <Text style={styles.sectionTitle}>
-          {searching ? 'Results' : showAll ? 'All coins' : 'Top gainers · 24h'}
+          {searching ? t('Results') : showAll ? t('All coins') : t('Top gainers · 24h')}
         </Text>
 
         {error !== null ? (
           <Card style={styles.notice}>
             <Text style={styles.noticeText}>{error}</Text>
             <Button
-              label="Try again"
+              label={t('Try again')}
               variant="ghost"
               onPress={() => {
                 setLoading(true);
@@ -121,7 +122,7 @@ export default function Market() {
         ) : visible.length === 0 ? (
           <Card style={styles.notice}>
             <Text style={styles.noticeText}>
-              {searching ? `Nothing matches “${query.trim()}”.` : 'No market data right now.'}
+              {searching ? t('Nothing matches “{query}”.', { query: query.trim() }) : t('No market data right now.')}
             </Text>
           </Card>
         ) : (
@@ -129,7 +130,7 @@ export default function Market() {
         )}
 
         {!searching && !showAll && coins.length > 10 && error === null ? (
-          <Button label="Show all" onPress={() => setShowAll(true)} style={styles.showAll} />
+          <Button label={t('Show all')} onPress={() => setShowAll(true)} style={styles.showAll} />
         ) : null}
       </ScrollView>
     </ScreenBackground>
@@ -165,7 +166,7 @@ function MarketRow({ coin, currency }: { coin: MarketCoin; currency: 'usd' | 'eu
           >
             {change === null
               ? '—'
-              : `${positive ? '↑' : '↓'} ${Math.abs(change).toFixed(2)}%`}
+              : `${positive ? '↑' : '↓'} ${formatNumber(Math.abs(change))}%`}
           </Text>
           <Text style={styles.price}>{formatFiat(coin.price, currency)}</Text>
         </View>

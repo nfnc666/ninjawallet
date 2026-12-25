@@ -6,6 +6,7 @@ import { formatWhen, type HistoryEntry } from '@/wallet/history';
 import { formatAmount, shortenAddress, type CoinUnit } from '@/wallet/chain';
 import { PressableScale } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 interface HistoryRowProps {
   entry: HistoryEntry;
@@ -18,7 +19,7 @@ interface HistoryRowProps {
 export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
   const outgoing = entry.direction === 'out';
   const label =
-    entry.direction === 'self' ? 'To yourself' : outgoing ? 'Sent' : 'Received';
+    entry.direction === 'self' ? t('To yourself') : outgoing ? t('Sent') : t('Received');
 
   // A reverted transaction still cost a fee, so it is shown rather than hidden,
   // but its amount never moved — saying otherwise would misreport the balance.
@@ -51,9 +52,9 @@ export function HistoryRow({ entry, unit, onPress }: HistoryRowProps) {
 
       <View style={styles.text}>
         <View style={styles.left}>
-          <Text style={styles.title}>{entry.succeeded ? label : 'Failed'}</Text>
+          <Text style={styles.title}>{entry.succeeded ? label : t('Failed')}</Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {entry.counterparty !== null ? shortenAddress(entry.counterparty) : 'Contract'}
+            {entry.counterparty !== null ? shortenAddress(entry.counterparty) : t('Contract')}
           </Text>
         </View>
 

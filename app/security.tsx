@@ -15,6 +15,7 @@ import {
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useSecretOnScreen } from '@/security/useSecretOnScreen';
+import { t } from '@/i18n';
 
 /**
  * figma 249:3169 ("security") — the gradient backup card over toggle rows.
@@ -67,9 +68,8 @@ export default function Security() {
     if (!(caught instanceof WalletWipedError)) return false;
     walletWiped();
     Alert.alert(
-      'Wallet erased',
-      'Too many wrong passcodes. This device no longer holds the wallet; it can be restored ' +
-        'with its recovery phrase.',
+      t('Wallet erased'),
+      t('Too many wrong passcodes. This device no longer holds the wallet; it can be restored with its recovery phrase.'),
     );
     router.replace('/(onboarding)/welcome');
     return true;
@@ -81,14 +81,12 @@ export default function Security() {
       return;
     }
     Alert.alert(
-      'Erase after 10 wrong passcodes?',
-      'After ten wrong passcodes in a row, the wallet is erased from this device. Your funds ' +
-        'stay on the blockchain, but without your 12-word recovery phrase nobody can get back ' +
-        'to them. Only turn this on if the phrase is written down and safe.',
+      t('Erase after 10 wrong passcodes?'),
+      t('After ten wrong passcodes in a row, the wallet is erased from this device. Your funds stay on the blockchain, but without your 12-word recovery phrase nobody can get back to them. Only turn this on if the phrase is written down and safe.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Turn on',
+          text: t('Turn on'),
           style: 'destructive',
           onPress: () => {
             setAutoWipe(true).catch(() => undefined);
@@ -123,16 +121,16 @@ export default function Security() {
         setFaceAsking(false);
         setFacePasscode('');
       } else {
-        setFaceError('This device would not store it behind Face ID. It stays off.');
+        setFaceError(t('This device would not store it behind Face ID. It stays off.'));
       }
     } catch (caught) {
       if (wiped(caught)) return;
       setFaceError(
         caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
+          ? t('Wrong passcode.')
           : caught instanceof LockedOutError
-            ? 'Too many wrong passcodes. Try again later.'
-            : 'Could not turn it on.',
+            ? t('Too many wrong passcodes. Try again later.')
+            : t('Could not turn it on.'),
       );
     } finally {
       setFaceBusy(false);
@@ -149,17 +147,17 @@ export default function Security() {
       if (wiped(caught)) return;
       setError(
         caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
+          ? t('Wrong passcode.')
           : caught instanceof LockedOutError
-            ? 'Too many wrong passcodes. Try again later.'
-            : 'Could not read the wallet.',
+            ? t('Too many wrong passcodes. Try again later.')
+            : t('Could not read the wallet.'),
       );
     }
   };
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Security" />
+      <ScreenHeader title={t('Security')} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <Pressable
@@ -178,16 +176,14 @@ export default function Security() {
           >
             <View style={styles.backupHead}>
               <Ionicons name="shield-checkmark-outline" size={22} color={colors.text} />
-              <Text style={styles.backupTitle}>Backup</Text>
+              <Text style={styles.backupTitle}>{t('Backup')}</Text>
               <Ionicons
                 name={revealOpen ? 'chevron-up' : 'chevron-forward'}
                 size={20}
                 color={colors.text}
               />
             </View>
-            <Text style={styles.backupBody}>
-              Your 12 words are the only way back in. Nobody can restore them for you.
-            </Text>
+            <Text style={styles.backupBody}>{t('Your 12 words are the only way back in. Nobody can restore them for you.')}</Text>
           </LinearGradient>
         </Pressable>
 
@@ -200,12 +196,12 @@ export default function Security() {
                   onChangeText={setPasscode}
                   secureTextEntry
                   autoCapitalize="none"
-                  placeholder="Passcode"
+                  placeholder={t('Passcode')}
                   icon="lock-closed-outline"
                   error={error ?? undefined}
                 />
                 <Button
-                  label="Show phrase"
+                  label={t('Show phrase')}
                   variant="ghost"
                   disabled={passcode.length === 0}
                   onPress={reveal}
@@ -216,10 +212,8 @@ export default function Security() {
                 <Text style={styles.phrase} selectable>
                   {phrase}
                 </Text>
-                <Text style={styles.phraseWarning}>
-                  Anyone who reads this owns your funds. Close it when you are done.
-                </Text>
-                <Button label="Hide" variant="ghost" onPress={() => setPhrase(null)} />
+                <Text style={styles.phraseWarning}>{t('Anyone who reads this owns your funds. Close it when you are done.')}</Text>
+                <Button label={t('Hide')} variant="ghost" onPress={() => setPhrase(null)} />
               </>
             )}
           </Card>
@@ -227,17 +221,17 @@ export default function Security() {
 
         <FactRow
           icon="lock-closed"
-          title="Secured with a passcode"
-          body="Always on. It encrypts your recovery phrase on this device."
+          title={t('Secured with a passcode')}
+          body={t('Always on. It encrypts your recovery phrase on this device.')}
           state="on"
         />
 
         <Card style={styles.row}>
           <View style={styles.rowHead}>
             <Ionicons name="finger-print" size={20} color={colors.textMuted} />
-            <Text style={styles.rowTitle}>Face ID / fingerprint</Text>
+            <Text style={styles.rowTitle}>{t('Face ID / fingerprint')}</Text>
             <Switch
-              accessibilityLabel="Unlock with Face ID or fingerprint"
+              accessibilityLabel={t('Unlock with Face ID or fingerprint')}
               value={faceOn || faceAsking}
               disabled={!canUseFace || faceBusy}
               onValueChange={toggleFace}
@@ -247,10 +241,10 @@ export default function Security() {
           </View>
           <Text style={styles.rowBody}>
             {!canUseFace
-              ? 'Not set up on this device. Add it in the system settings first.'
+              ? t('Not set up on this device. Add it in the system settings first.')
               : faceOn
-                ? 'On. Unlocks the wallet without typing; your passcode still works.'
-                : 'Off. Turn on to unlock without typing your passcode.'}
+                ? t('On. Unlocks the wallet without typing; your passcode still works.')
+                : t('Off. Turn on to unlock without typing your passcode.')}
           </Text>
           {faceAsking ? (
             <View style={styles.faceForm}>
@@ -262,12 +256,12 @@ export default function Security() {
                 }}
                 secureTextEntry
                 autoCapitalize="none"
-                placeholder="Passcode"
+                placeholder={t('Passcode')}
                 icon="lock-closed-outline"
                 error={faceError ?? undefined}
               />
               <Button
-                label="Turn on"
+                label={t('Turn on')}
                 loading={faceBusy}
                 disabled={facePasscode.length === 0}
                 onPress={confirmFace}
@@ -279,9 +273,9 @@ export default function Security() {
         <Card style={styles.row}>
           <View style={styles.rowHead}>
             <Ionicons name="trash-bin-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.rowTitle}>Erase after 10 wrong passcodes</Text>
+            <Text style={styles.rowTitle}>{t('Erase after 10 wrong passcodes')}</Text>
             <Switch
-              accessibilityLabel="Erase the wallet after 10 wrong passcodes"
+              accessibilityLabel={t('Erase the wallet after 10 wrong passcodes')}
               value={autoWipe}
               onValueChange={toggleAutoWipe}
               trackColor={{ true: colors.negative, false: colors.surfacePressed }}
@@ -290,27 +284,25 @@ export default function Security() {
           </View>
           <Text style={styles.rowBody}>
             {autoWipe
-              ? 'On. Ten wrong passcodes in a row erase the wallet from this device.'
-              : 'Off. Wrong passcodes only make the next attempt wait longer.'}
+              ? t('On. Ten wrong passcodes in a row erase the wallet from this device.')
+              : t('Off. Wrong passcodes only make the next attempt wait longer.')}
           </Text>
         </Card>
 
         <FactRow
           icon="git-branch"
-          title="Legacy Bitcoin address"
-          body="Not used. Your address is native SegWit (bc1…), which every wallet accepts."
+          title={t('Legacy Bitcoin address')}
+          body={t('Not used. Your address is native SegWit (bc1…), which every wallet accepts.')}
           state="off"
         />
 
         <Card style={styles.notice}>
           <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
-          <Text style={styles.noticeText}>
-            Locks itself two minutes after you leave the app.
-          </Text>
+          <Text style={styles.noticeText}>{t('Locks itself two minutes after you leave the app.')}</Text>
         </Card>
 
         <Button
-          label="Lock now"
+          label={t('Lock now')}
           variant="ghost"
           onPress={() => {
             // Lock first: showing the unlock screen over a wallet that is

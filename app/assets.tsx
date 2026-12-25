@@ -15,6 +15,7 @@ import { usePrices } from '@/wallet/usePrices';
 import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 249:1408 ("assets") — every asset the wallet holds, searchable, with
@@ -96,14 +97,14 @@ export default function Assets() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Assets" />
+      <ScreenHeader title={t('Assets')} />
 
       <View style={styles.searchRow}>
         <View style={styles.search}>
           <TextField
             value={query}
             onChangeText={setQuery}
-            placeholder="Search…"
+            placeholder={t('Search…')}
             icon="search"
             autoCapitalize="none"
             autoCorrect={false}
@@ -111,7 +112,7 @@ export default function Assets() {
         </View>
         <Pressable
           accessibilityRole="switch"
-          accessibilityLabel="Only show assets I hold"
+          accessibilityLabel={t('Only show assets I hold')}
           accessibilityState={{ checked: heldOnly }}
           onPress={() => setHeldOnly((value) => !value)}
           style={[styles.filter, heldOnly && styles.filterActive]}
@@ -120,7 +121,7 @@ export default function Assets() {
         </Pressable>
       </View>
 
-      {heldOnly ? <Text style={styles.filterNote}>Showing only what you hold</Text> : null}
+      {heldOnly ? <Text style={styles.filterNote}>{t('Showing only what you hold')}</Text> : null}
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -140,7 +141,7 @@ export default function Assets() {
       >
         {rows.length === 0 ? (
           <Text style={styles.empty}>
-            {needle !== '' ? `Nothing matches “${query.trim()}”.` : 'You do not hold anything yet.'}
+            {needle !== '' ? t('Nothing matches “{query}”.', { query: query.trim() }) : t('You do not hold anything yet.')}
           </Text>
         ) : (
           rows.map(({ asset, held, value, change }, index) => (
@@ -153,7 +154,7 @@ export default function Assets() {
                 }
                 value={value !== null ? formatFiat(value, currency) : undefined}
                 changePercent={change ?? undefined}
-                note={held === null ? 'Loading…' : undefined}
+                note={held === null ? t('Loading…') : undefined}
                 onPress={() => router.push(`/coin/${asset.symbol}`)}
               />
             </Rise>

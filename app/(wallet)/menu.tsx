@@ -6,6 +6,7 @@ import { router, type Href } from 'expo-router';
 import { NinjaLogo, ScreenBackground } from '@/components';
 import { PressableScale, Rise, staggerDelay } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -27,29 +28,29 @@ interface Entry {
  * pays them out; there is none, so it is left out rather than shown dead.
  */
 const TILES: Entry[] = [
-  { label: 'Markets', icon: 'stats-chart', href: '/market', tint: colors.gradient[0] },
-  { label: 'Assets', icon: 'albums', href: '/assets', tint: colors.gradient[1] },
-  { label: "NFT's", icon: 'images', href: '/nfts', tint: colors.gradient[1] },
-  { label: 'Staking', icon: 'layers', href: '/stake', tint: colors.gradient[0] },
+  { label: msg('Markets'), icon: 'stats-chart', href: '/market', tint: colors.gradient[0] },
+  { label: msg('Assets'), icon: 'albums', href: '/assets', tint: colors.gradient[1] },
+  { label: msg('NFTs'), icon: 'images', href: '/nfts', tint: colors.gradient[1] },
+  { label: msg('Staking'), icon: 'layers', href: '/stake', tint: colors.gradient[0] },
 ];
 
 const SHORTCUTS: Entry[][] = [
   [
-    { label: 'Security', icon: 'shield-checkmark', href: '/security', tint: colors.gradient[0] },
-    { label: 'History', icon: 'time', href: '/history', tint: colors.gradient[1] },
-    { label: 'Setting', icon: 'settings', href: '/(wallet)/settings', tint: colors.gradient[0] },
-    { label: 'Support', icon: 'help-buoy', href: '/support', tint: colors.gradient[1] },
+    { label: msg('Security'), icon: 'shield-checkmark', href: '/security', tint: colors.gradient[0] },
+    { label: msg('History'), icon: 'time', href: '/history', tint: colors.gradient[1] },
+    { label: msg('Settings'), icon: 'settings', href: '/(wallet)/settings', tint: colors.gradient[0] },
+    { label: msg('Support'), icon: 'help-buoy', href: '/support', tint: colors.gradient[1] },
   ],
   [
-    { label: 'Swap', icon: 'swap-horizontal', href: '/(wallet)/swap', tint: colors.gradient[1] },
-    { label: 'Buy', icon: 'card', href: '/buy', tint: colors.gradient[0] },
+    { label: msg('Swap'), icon: 'swap-horizontal', href: '/(wallet)/swap', tint: colors.gradient[1] },
+    { label: msg('Buy'), icon: 'card', href: '/buy', tint: colors.gradient[0] },
     {
-      label: 'Sell',
+      label: msg('Sell'),
       icon: 'cash',
       href: { pathname: '/buy', params: { side: 'sell' } },
       tint: colors.gradient[1],
     },
-    { label: 'Currency', icon: 'globe', href: '/currency', tint: colors.gradient[0] },
+    { label: msg('Currency'), icon: 'globe', href: '/currency', tint: colors.gradient[0] },
   ],
 ];
 
@@ -64,7 +65,7 @@ export default function Menu() {
           <View style={styles.avatar}>
             <NinjaLogo size={96} />
           </View>
-          <Text style={styles.name}>Ninja Wallet</Text>
+          <Text style={styles.name}>{t('Ninja Wallet')}</Text>
         </Rise>
 
         <View style={styles.tiles}>
@@ -72,12 +73,12 @@ export default function Menu() {
             <Rise key={entry.label} delay={staggerDelay(index, 60)} style={styles.tileCell}>
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel={entry.label}
+                accessibilityLabel={t(entry.label)}
                 onPress={() => router.push(entry.href)}
                 style={styles.tile}
               >
                 <Ionicons name={entry.icon} size={26} color={entry.tint} />
-                <Text style={styles.tileLabel}>{entry.label}</Text>
+                <Text style={styles.tileLabel}>{t(entry.label)}</Text>
               </PressableScale>
             </Rise>
           ))}
@@ -93,15 +94,20 @@ export default function Menu() {
               <PressableScale
                 key={entry.label}
                 accessibilityRole="button"
-                accessibilityLabel={entry.label}
+                accessibilityLabel={t(entry.label)}
                 onPress={() => router.push(entry.href)}
                 style={styles.shortcut}
               >
                 <View style={styles.circle}>
                   <Ionicons name={entry.icon} size={26} color={entry.tint} />
                 </View>
-                <Text style={styles.shortcutLabel} numberOfLines={1}>
-                  {entry.label}
+                <Text
+                  style={styles.shortcutLabel}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
+                  {t(entry.label)}
                 </Text>
               </PressableScale>
             ))}

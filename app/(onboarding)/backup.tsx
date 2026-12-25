@@ -8,6 +8,7 @@ import { Button, Card, ScreenBackground, ScreenHeader } from '@/components';
 import { getDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useSecretOnScreen } from '@/security/useSecretOnScreen';
+import { t } from '@/i18n';
 
 /**
  * Shows the twelve words for the user to write down.
@@ -35,12 +36,12 @@ export default function BackupPhrase() {
 
   const handleCopy = async () => {
     Alert.alert(
-      'Copy to clipboard?',
-      'Other apps can read the clipboard, and it may sync to your other devices. It is emptied after 60 seconds. Writing the words on paper is safer.',
+      t('Copy to clipboard?'),
+      t('Other apps can read the clipboard, and it may sync to your other devices. It is emptied after 60 seconds. Writing the words on paper is safer.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Copy anyway',
+          text: t('Copy anyway'),
           style: 'destructive',
           onPress: () => {
             copySecret(phrase).catch(() => undefined);
@@ -52,13 +53,11 @@ export default function BackupPhrase() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Recovery phrase" />
+      <ScreenHeader title={t('Recovery phrase')} />
 
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-        <Text style={styles.headline}>Write these 12 words down</Text>
-        <Text style={styles.subhead}>
-          In order, on paper. Afterwards it is only shown again on this device, behind your passcode.
-        </Text>
+        <Text style={styles.headline}>{t('Write these 12 words down')}</Text>
+        <Text style={styles.subhead}>{t('In order, on paper. Afterwards it is only shown again on this device, behind your passcode.')}</Text>
 
         <View style={styles.grid}>
           {words.map((word, index) => (
@@ -70,10 +69,10 @@ export default function BackupPhrase() {
         </View>
 
         {!revealed ? (
-          <Button label="Tap to reveal" variant="ghost" onPress={() => setRevealed(true)} />
+          <Button label={t('Tap to reveal')} variant="ghost" onPress={() => setRevealed(true)} />
         ) : (
           <Button
-            label="Copy to clipboard"
+            label={t('Copy to clipboard')}
             variant="ghost"
             leading={<Ionicons name="copy-outline" size={18} color={colors.text} />}
             onPress={handleCopy}
@@ -82,16 +81,13 @@ export default function BackupPhrase() {
 
         <Card style={styles.warning}>
           <Ionicons name="alert-circle-outline" size={20} color={colors.warning} />
-          <Text style={styles.warningText}>
-            Never type these words into a website, a support chat, or another app. Ninja Wallet will
-            never ask for them.
-          </Text>
+          <Text style={styles.warningText}>{t('Never type these words into a website, a support chat, or another app. Ninja Wallet will never ask for them.')}</Text>
         </Card>
       </ScrollView>
 
       <View style={styles.actions}>
         <Button
-          label="I've written it down"
+          label={t('I\'ve written it down')}
           disabled={!revealed}
           onPress={() => router.push('/(onboarding)/verify')}
         />

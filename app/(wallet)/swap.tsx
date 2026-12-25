@@ -35,6 +35,7 @@ import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { Pop } from '@/motion';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { decimalMark, formatNumber, numberLocale, t } from '@/i18n';
 
 type Stage = 'compose' | 'quoted' | 'approving' | 'swapping' | 'done';
 
@@ -92,7 +93,7 @@ function SwapForm() {
       // Checked here rather than left to the chain: a quote for more than the
       // wallet holds can only end in a failed transaction.
       if (sellBalance !== null && parseTokenAmount(amount, sellToken) > sellBalance) {
-        throw new Error(`You only have ${formatTokenAmount(sellBalance, sellToken)} ${sellToken.symbol}.`);
+        throw new Error(t('You only have {amount} {symbol}.', { amount: formatTokenAmount(sellBalance, sellToken), symbol: sellToken.symbol }));
       }
       const next = await fetchSwapQuote({
         networkId: network.id,
@@ -105,7 +106,7 @@ function SwapForm() {
       setQuote(next);
       setStage('quoted');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not price that swap.');
+      setError(caught instanceof Error ? caught.message : t('Could not price that swap.'));
     } finally {
       setBusy(false);
     }
@@ -134,7 +135,7 @@ function SwapForm() {
       setStage('compose');
       await handleQuote();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Approval failed.');
+      setError(caught instanceof Error ? caught.message : t('Approval failed.'));
       setStage('compose');
     } finally {
       setBusy(false);
@@ -153,7 +154,7 @@ function SwapForm() {
       setTxHash(tx.hash);
       setStage('done');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The swap was not sent.');
+      setError(caught instanceof Error ? caught.message : t('The swap was not sent.'));
       setStage('quoted');
     } finally {
       setBusy(false);
@@ -168,25 +169,22 @@ function SwapForm() {
   if (stage === 'done' && txHash !== null) {
     return (
       <ScreenBackground>
-        <ScreenHeader title="Swap sent" showBack={false} />
+        <ScreenHeader title={t('Swap sent')} showBack={false} />
         <View style={styles.done}>
           <Pop>
             <Ionicons name="checkmark-circle" size={72} color={colors.positive} />
           </Pop>
-          <Text style={styles.doneTitle}>Swap broadcast</Text>
-          <Text style={styles.doneBody}>
-            The route is locked to at least {minOut} {quote?.buyToken.symbol}. If the price moves
-            past that before it confirms, the trade reverts rather than filling worse.
-          </Text>
+          <Text style={styles.doneTitle}>{t('Swap broadcast')}</Text>
+          <Text style={styles.doneBody}>{t('The route is locked to at least {minOut} {symbol}. If the price moves past that before it confirms, the trade reverts rather than filling worse.', { minOut: minOut ?? '', symbol: quote?.buyToken.symbol ?? '' })}</Text>
           <Button
-            label="View on explorer"
+            label={t('View on explorer')}
             variant="ghost"
             onPress={() => Linking.openURL(network.explorerTxUrl(txHash))}
           />
         </View>
         <View style={styles.footer}>
           <Button
-            label="Done"
+            label={t('Done')}
             onPress={() => {
               setTxHash(null);
               setAmount('');
@@ -200,7 +198,7 @@ function SwapForm() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Swap" showBack={false} />
+      <ScreenHeader title={t('Swap')} showBack={false} />
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -212,16 +210,14 @@ function SwapForm() {
               <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
               <Text style={styles.noticeText}>
                 {unsupported
-                  ? `Swapping is not available on ${network.name}. Pick a real network ` +
-                    'under Settings › Network to swap.'
-                  : 'Swapping is not available in this version yet. Your other features ' +
-                    'work as usual.'}
+                  ? t('Swapping is not available on {name}. Pick a real network under Settings › Network to swap.', { name: network.name })
+                  : t('Swapping is not available in this version yet. Your other features work as usual.')}
               </Text>
             </Card>
           ) : null}
 
           <TokenCard
-            direction="From"
+            direction={t('From')}
             token={sellToken}
             editable={!blocked}
             amount={amount}
@@ -246,7 +242,7 @@ function SwapForm() {
           <View style={styles.flipRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Swap direction"
+              accessibilityLabel={t('Swap direction')}
               disabled={blocked}
               onPress={() => {
                 setSellToken(buyToken);
@@ -266,7 +262,7 @@ function SwapForm() {
           </View>
 
           <TokenCard
-            direction="To"
+            direction={t('To')}
             token={buyToken}
             editable={false}
             amount={
@@ -277,7 +273,7 @@ function SwapForm() {
           />
 
           <View style={styles.slippage}>
-            <Text style={styles.slippageLabel}>Max slippage</Text>
+            <Text style={styles.slippageLabel}>{t('Max slippage')}</Text>
             <View style={styles.slippageOptions}>
               {SLIPPAGE_OPTIONS.map((bps) => (
                 <Pressable
@@ -300,29 +296,26 @@ function SwapForm() {
           {quote !== null ? (
             <Card style={styles.quote}>
               <QuoteRow
-                label="Rate"
-                value={`1 ${quote.sellToken.symbol} ≈ ${quote.rate.toLocaleString('en-US', {
+                label={t('Rate')}
+                value={`1 ${quote.sellToken.symbol} ≈ ${quote.rate.toLocaleString(numberLocale(), {
                   maximumFractionDigits: 6,
                 })} ${quote.buyToken.symbol}`}
               />
               <QuoteRow
-                label="Minimum received"
+                label={t('Minimum received')}
                 value={`${minOut} ${quote.buyToken.symbol}`}
               />
               <QuoteRow
-                label="Worst case"
-                value={`−${slippagePercent(quote).toFixed(2)}% vs quote`}
+                label={t('Worst case')}
+                value={t('−{quote}% vs quote', { quote: formatNumber(slippagePercent(quote)) })}
               />
               {quote.operatorFeeBps > 0 ? (
                 <QuoteRow
-                  label="Ninja Wallet fee"
-                  value={`${quote.operatorFeeBps / 100}% of what you receive, already included`}
+                  label={t('Ninja Wallet fee')}
+                  value={t('{value}% of what you receive, already included', { value: quote.operatorFeeBps / 100 })}
                 />
               ) : null}
-              <Text style={styles.quoteNote}>
-                Only the minimum is guaranteed. Anything better is the route doing well, not a
-                promise.
-              </Text>
+              <Text style={styles.quoteNote}>{t('Only the minimum is guaranteed. Anything better is the route doing well, not a promise.')}</Text>
             </Card>
           ) : null}
 
@@ -336,22 +329,22 @@ function SwapForm() {
             <ActivityIndicator color={colors.text} />
             <Text style={styles.busyText}>
               {stage === 'approving'
-                ? 'Waiting for the approval to confirm…'
+                ? t('Waiting for the approval to confirm…')
                 : stage === 'swapping'
-                  ? 'Sending the swap…'
-                  : 'Pricing…'}
+                  ? t('Sending the swap…')
+                  : t('Pricing…')}
             </Text>
           </View>
         ) : quote !== null && needsApproval(quote) ? (
           <Button
-            label={`Approve ${quote.sellToken.symbol}`}
+            label={t('Approve {symbol}', { symbol: quote.sellToken.symbol })}
             onPress={handleApprove}
           />
         ) : quote !== null ? (
-          <Button label="Swap" onPress={handleSwap} />
+          <Button label={t('Swap')} onPress={handleSwap} />
         ) : (
           <Button
-            label="Get quote"
+            label={t('Get quote')}
             disabled={blocked || amount.trim() === '' || sellToken === null || buyToken === null}
             onPress={handleQuote}
           />
@@ -410,33 +403,31 @@ function TokenCard({
           <TextInput
             value={amount}
             onChangeText={onAmountChange}
-            placeholder="0.0"
+            placeholder={`0${decimalMark()}0`}
             placeholderTextColor={colors.textMuted}
             selectionColor={colors.gradient[0]}
             keyboardType="decimal-pad"
-            accessibilityLabel={`${direction} amount`}
+            accessibilityLabel={t('{direction} amount', { direction })}
             style={styles.amountInput}
           />
         ) : (
           <Text style={[styles.amount, amount !== '' && styles.amountFilled]}>
-            {amount === '' ? '0.0' : amount}
+            {amount === '' ? `0${decimalMark()}0` : amount}
           </Text>
         )}
 
         <Pressable accessibilityRole="button" onPress={onPick} style={styles.selector}>
           <CoinIcon symbol={token?.symbol ?? '?'} size={28} />
-          <Text style={styles.selectorLabel}>{token?.symbol ?? 'Select'}</Text>
+          <Text style={styles.selectorLabel}>{token?.symbol ?? t('Select')}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.text} />
         </Pressable>
       </View>
       {token !== null && balance !== null && balance !== undefined ? (
         <View style={styles.balanceRow}>
-          <Text style={styles.balanceText}>
-            Balance: {formatTokenAmount(balance, token)} {token.symbol}
-          </Text>
+          <Text style={styles.balanceText}>{t('Balance: {amount} {symbol}', { amount: formatTokenAmount(balance, token), symbol: token.symbol })}</Text>
           {onMax !== undefined ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Use maximum" hitSlop={8} onPress={onMax}>
-              <Text style={styles.maxText}>Max</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Use maximum')} hitSlop={8} onPress={onMax}>
+              <Text style={styles.maxText}>{t('Max')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -460,9 +451,9 @@ function TokenPicker({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <View style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Select a token</Text>
+          <Text style={styles.sheetTitle}>{t('Select a token')}</Text>
           {tokens.length === 0 ? (
-            <Text style={styles.noticeText}>No swappable tokens on this network.</Text>
+            <Text style={styles.noticeText}>{t('No swappable tokens on this network.')}</Text>
           ) : (
             tokens.map((token) => (
               <Pressable

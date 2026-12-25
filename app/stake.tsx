@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, CoinIcon, ScreenBackground, ScreenHeader } from '@/components';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 /**
  * figma 249:1263 ("staking").
@@ -18,23 +19,23 @@ import { colors, spacing, typography } from '@/theme';
 const OPTIONS = [
   {
     icon: 'server-outline',
-    title: 'Run your own validator',
-    body: 'Needs 32 ETH and a machine that stays online. No one else holds your stake.',
-    caveat: 'Downtime is penalised, and exiting takes days.',
+    title: msg('Run your own validator'),
+    body: msg('Needs 32 ETH and a machine that stays online. No one else holds your stake.'),
+    caveat: msg('Downtime is penalised, and exiting takes days.'),
     url: 'https://ethereum.org/en/staking/solo/',
   },
   {
     icon: 'water-outline',
-    title: 'Liquid staking',
-    body: 'Any amount. You get a token for your stake that you can still trade.',
-    caveat: 'You take on the protocol’s smart-contract risk, and the token can trade below the coin it represents.',
+    title: msg('Liquid staking'),
+    body: msg('Any amount. You get a token for your stake that you can still trade.'),
+    caveat: msg('You take on the protocol’s smart-contract risk, and the token can trade below the coin it represents.'),
     url: 'https://ethereum.org/en/staking/pools/',
   },
   {
     icon: 'business-outline',
-    title: 'Staking through an exchange',
-    body: 'Simplest to start. The exchange runs the validator for you.',
-    caveat: 'They hold the coins. If they fail, your stake goes with them.',
+    title: msg('Staking through an exchange'),
+    body: msg('Simplest to start. The exchange runs the validator for you.'),
+    caveat: msg('They hold the coins. If they fail, your stake goes with them.'),
     url: 'https://ethereum.org/en/staking/',
   },
 ] as const;
@@ -44,41 +45,33 @@ export default function Stake() {
 
   return (
     <ScreenBackground glow>
-      <ScreenHeader title="Staking" />
+      <ScreenHeader title={t('Staking')} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <View style={styles.hero}>
           <CoinIcon symbol={network.currencySymbol} size={64} />
-          <Text style={styles.headline}>Earn on your ETH</Text>
-          <Text style={styles.subhead}>
-            Staking locks coins to help secure the network, and pays a reward for doing it.
-          </Text>
+          <Text style={styles.headline}>{t('Earn on your ETH')}</Text>
+          <Text style={styles.subhead}>{t('Staking locks coins to help secure the network, and pays a reward for doing it.')}</Text>
         </View>
 
         <Card style={styles.notice}>
           <Ionicons name="warning-outline" size={20} color={colors.warning} />
-          <Text style={styles.noticeText}>
-            Ninja Wallet does not stake for you. Each route below hands your coins to someone
-            else&apos;s contract or custody.
-          </Text>
+          <Text style={styles.noticeText}>{t('Ninja Wallet does not stake for you. Each route below hands your coins to someone else\'s contract or custody.')}</Text>
         </Card>
 
         {OPTIONS.map((option) => (
           <Card key={option.title} style={styles.option}>
             <View style={styles.optionHead}>
               <Ionicons name={option.icon} size={22} color={colors.gradient[1]} />
-              <Text style={styles.optionTitle}>{option.title}</Text>
+              <Text style={styles.optionTitle}>{t(option.title)}</Text>
             </View>
-            <Text style={styles.optionBody}>{option.body}</Text>
-            <Text style={styles.optionCaveat}>{option.caveat}</Text>
-            <Button label="Read more" variant="ghost" onPress={() => Linking.openURL(option.url)} />
+            <Text style={styles.optionBody}>{t(option.body)}</Text>
+            <Text style={styles.optionCaveat}>{t(option.caveat)}</Text>
+            <Button label={t('Read more')} variant="ghost" onPress={() => Linking.openURL(option.url)} />
           </Card>
         ))}
 
-        <Text style={styles.disclaimer}>
-          No yield figures are shown here on purpose. Rates move constantly, and a number printed
-          from nothing is the kind of thing people act on.
-        </Text>
+        <Text style={styles.disclaimer}>{t('No yield figures are shown here on purpose. Rates move constantly, and a number printed from nothing is the kind of thing people act on.')}</Text>
       </ScrollView>
     </ScreenBackground>
   );

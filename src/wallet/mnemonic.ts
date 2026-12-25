@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { Mnemonic } from 'ethers';
+import { t } from '@/i18n';
 
 /** Number of words in a recovery phrase. 12 words = 128 bits of entropy. */
 export type MnemonicStrength = 12 | 24;
@@ -33,10 +34,10 @@ export async function generateMnemonic(
   const entropy = await entropySource(ENTROPY_BYTES[strength]);
 
   if (entropy.length !== ENTROPY_BYTES[strength]) {
-    throw new Error('Entropy source returned the wrong number of bytes.');
+    throw new Error(t('Entropy source returned the wrong number of bytes.'));
   }
   if (entropy.every((byte) => byte === 0)) {
-    throw new Error('Entropy source returned all zeroes — refusing to create a wallet.');
+    throw new Error(t('Entropy source returned all zeroes — refusing to create a wallet.'));
   }
 
   return Mnemonic.fromEntropy(entropy).phrase;

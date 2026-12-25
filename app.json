@@ -38,6 +38,7 @@
           "faceIDPermission": "Ninja Wallet uses Face ID to unlock your wallet."
         }
       ],
+      "expo-localization",
       "expo-font",
       [
         "expo-build-properties",
@@ -50,7 +51,10 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.ninjawallet.app"
+      "bundleIdentifier": "com.ninjawallet.app",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "package": "com.ninjawallet.app",
@@ -71,6 +75,9 @@
       "eas": {
         "projectId": "eded15c1-4741-4eb3-9cd2-5c5bd8e03863"
       }
+    },
+    "locales": {
+      "de": "./locales/de.json"
     }
   }
 }

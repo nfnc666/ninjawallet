@@ -9,6 +9,7 @@ import {
 
 import { deriveAddresses, mnemonicEntropy, paths, type DerivedAddresses } from './derivation';
 import { normalizeMnemonic } from './mnemonic';
+import { t } from '@/i18n';
 
 const KEYSTORE_KEY = 'ninjawallet.keystore.v1';
 /**
@@ -79,7 +80,7 @@ export class WrongPasscodeError extends Error {
    * null when it is off.
    */
   constructor(readonly attemptsLeft: number | null = null) {
-    super('Wrong passcode.');
+    super(t('Wrong passcode.'));
     this.name = 'WrongPasscodeError';
   }
 }
@@ -87,9 +88,7 @@ export class WrongPasscodeError extends Error {
 export class NoWalletError extends Error {
   constructor() {
     super(
-      'The encrypted key is not on this device. If Face ID or fingerprint enrolment changed, ' +
-        'the system discards keys that were locked to it. Erase the wallet and restore it ' +
-        'from your recovery phrase.',
+      t('The encrypted key is not on this device. If Face ID or fingerprint enrolment changed, the system discards keys that were locked to it. Erase the wallet and restore it from your recovery phrase.'),
     );
     this.name = 'NoWalletError';
   }
@@ -153,7 +152,7 @@ export async function saveWallet(
   assertPasscode(passcode);
 
   if (!Mnemonic.isValidMnemonic(normalized)) {
-    throw new Error('Refusing to store an invalid recovery phrase.');
+    throw new Error(t('Refusing to store an invalid recovery phrase.'));
   }
 
   const account = HDNodeWallet.fromPhrase(normalized, undefined, paths.evm(0));
@@ -221,7 +220,7 @@ export async function setAutoWipe(enabled: boolean): Promise<void> {
 /** Thrown by the unlock that erased the wallet: the tenth wrong passcode. */
 export class WalletWipedError extends Error {
   constructor() {
-    super('Too many wrong passcodes. The wallet was erased from this device.');
+    super(t('Too many wrong passcodes. The wallet was erased from this device.'));
     this.name = 'WalletWipedError';
   }
 }
@@ -242,7 +241,7 @@ async function storeQuickUnlock(passcode: string): Promise<boolean> {
 /** Thrown when Face ID unlock is not set up, was cancelled, or was invalidated. */
 export class QuickUnlockUnavailableError extends Error {
   constructor() {
-    super('Face ID unlock is not available. Enter your passcode.');
+    super(t('Face ID unlock is not available. Enter your passcode.'));
     this.name = 'QuickUnlockUnavailableError';
   }
 }
@@ -259,7 +258,7 @@ export async function unlockWithBiometrics(
   try {
     passcode = await SecureStore.getItemAsync(QUICK_UNLOCK_KEY, {
       requireAuthentication: true,
-      authenticationPrompt: 'Unlock Ninja Wallet',
+      authenticationPrompt: t('Unlock Ninja Wallet'),
     });
   } catch {
     // Cancelled, failed, or the enrolled biometrics changed.
@@ -280,7 +279,7 @@ export async function setQuickUnlock(enabled: boolean, passcode?: string): Promi
     await updateMeta({ biometricGate: false, quickUnlock: false });
     return false;
   }
-  if (passcode === undefined) throw new Error('The passcode is needed to turn this on.');
+  if (passcode === undefined) throw new Error(t('The passcode is needed to turn this on.'));
   await unlockWallet(passcode);
   const stored = await storeQuickUnlock(passcode);
   await updateMeta({ biometricGate: stored, quickUnlock: stored });
@@ -327,7 +326,7 @@ interface Throttle {
 /** Thrown instead of trying a passcode while a wait is running. */
 export class LockedOutError extends Error {
   constructor(readonly until: number) {
-    super('Too many wrong passcodes.');
+    super(t('Too many wrong passcodes.'));
     this.name = 'LockedOutError';
   }
 }
@@ -394,7 +393,7 @@ async function tryUnlock(
   const json = await SecureStore.getItemAsync(KEYSTORE_KEY);
   if (json === null) throw new NoWalletError();
   if (!isKeystoreJson(json)) {
-    throw new Error('Stored wallet is corrupt. Restore from your recovery phrase.');
+    throw new Error(t('Stored wallet is corrupt. Restore from your recovery phrase.'));
   }
 
   let account;
@@ -429,7 +428,7 @@ async function tryUnlock(
   // mnemonic as entropy rather than words — rebuild the phrase from it.
   const entropy = account.mnemonic?.entropy;
   if (entropy === undefined) {
-    throw new Error('Stored wallet has no recovery phrase attached.');
+    throw new Error(t('Stored wallet has no recovery phrase attached.'));
   }
 
   const phrase = Mnemonic.fromEntropy(entropy).phrase;
@@ -451,7 +450,7 @@ export async function deleteWallet(): Promise<void> {
 
 function assertPasscode(passcode: string): void {
   if (passcode.length < MIN_PASSCODE_LENGTH) {
-    throw new Error(`Passcode must be at least ${MIN_PASSCODE_LENGTH} characters.`);
+    throw new Error(t('Passcode must be at least {MIN_PASSCODE_LENGTH} characters.', { MIN_PASSCODE_LENGTH }));
   }
 }
 

@@ -7,6 +7,7 @@ import {
   type PriceSeries,
 } from './chartData';
 import { DEFAULT_CURRENCY, type CurrencyCode } from './currency';
+import { t } from '@/i18n';
 
 export interface PriceSeriesState {
   series: PriceSeries | null;
@@ -59,7 +60,7 @@ export function usePriceSeries(
         setLoaded({
           key,
           series: null,
-          error: caught instanceof Error ? caught.message : 'Could not load price history.',
+          error: caught instanceof Error ? caught.message : t('Could not load price history.'),
         });
       })
       .finally(() => {

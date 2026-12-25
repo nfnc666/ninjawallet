@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { fetchBitcoinBalance, fetchBitcoinHistory, type BitcoinBalance } from './bitcoin';
 import type { HistoryEntry } from './history';
+import { t } from '@/i18n';
 
 export interface BitcoinAccountState {
   balance: BitcoinBalance | null;
@@ -60,7 +61,7 @@ export function useBitcoin(address: string | null, withHistory = false): Bitcoin
           key,
           balance: null,
           entries: EMPTY,
-          error: caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+          error: caught instanceof Error ? caught.message : t('Could not reach the bitcoin explorer.'),
         });
       })
       .finally(() => {

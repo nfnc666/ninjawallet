@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { t } from '@/i18n';
 
 /**
  * The Ninja Wallet mark: banknotes fanning out of a wallet, with the orange
@@ -17,7 +18,7 @@ export function NinjaLogo({ size = 128 }: { size?: number }) {
         width={size}
         height={size}
         viewBox="0 0 128 128"
-        accessibilityLabel="Ninja Wallet"
+        accessibilityLabel={t('Ninja Wallet')}
         accessibilityRole="image"
       >
         <Circle cx={64} cy={64} r={64} fill="#0B0B0B" />

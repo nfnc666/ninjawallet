@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getBalance } from './chain';
 import type { NetworkConfig } from './networks';
+import { t } from '@/i18n';
 
 export interface BalanceState {
   /** Balance in wei, or null before the first successful load. */
@@ -52,7 +53,7 @@ export function useBalance(network: NetworkConfig, address: string | null): Bala
         setLoaded({
           key,
           value: null,
-          error: caught instanceof Error ? caught.message : 'Could not reach the network.',
+          error: caught instanceof Error ? caught.message : t('Could not reach the network.'),
         });
       })
       .finally(() => {

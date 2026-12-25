@@ -14,6 +14,7 @@ import {
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, spacing } from '@/theme';
 import { hapticError } from '@/motion/haptics';
+import { t } from '@/i18n';
 
 /**
  * figma 249:2834 — the sign-in screen, reworked: this wallet has no account to
@@ -82,9 +83,8 @@ export default function Unlock() {
       if (caught instanceof WalletWipedError) {
         // The tenth wrong passcode, with the owner's own setting on.
         Alert.alert(
-          'Wallet erased',
-          'Too many wrong passcodes. This device no longer holds the wallet; it can be ' +
-            'restored with its recovery phrase.',
+          t('Wallet erased'),
+          t('Too many wrong passcodes. This device no longer holds the wallet; it can be restored with its recovery phrase.'),
         );
         router.replace('/(onboarding)/welcome');
         return;
@@ -101,13 +101,13 @@ export default function Unlock() {
           ? null
           : caught instanceof WrongPasscodeError
             ? caught.attemptsLeft === null
-              ? 'Wrong passcode.'
-              : `Wrong passcode. ${caught.attemptsLeft} ${
-                  caught.attemptsLeft === 1 ? 'attempt' : 'attempts'
-                } left before this wallet is erased.`
+              ? t('Wrong passcode.')
+              : caught.attemptsLeft === 1
+                ? t('Wrong passcode. 1 attempt left before this wallet is erased.')
+                : t('Wrong passcode. {attemptsLeft} attempts left before this wallet is erased.', { attemptsLeft: caught.attemptsLeft })
             : caught instanceof Error
               ? caught.message
-              : 'Could not unlock the wallet.',
+              : t('Could not unlock the wallet.'),
       );
       setBusy(false);
     }
@@ -115,12 +115,12 @@ export default function Unlock() {
 
   const handleForget = () => {
     Alert.alert(
-      'Erase this wallet?',
-      'The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.',
+      t('Erase this wallet?'),
+      t('The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Erase',
+          text: t('Erase'),
           style: 'destructive',
           onPress: async () => {
             await forgetWallet();
@@ -144,7 +144,7 @@ export default function Unlock() {
         <Rise delay={120} style={styles.form}>
           <Shake trigger={rejections}>
             <TextField
-              label="Passcode"
+              label={t('Passcode')}
               icon="lock-closed-outline"
               value={passcode}
               onChangeText={(text) => {
@@ -156,26 +156,26 @@ export default function Unlock() {
               autoCorrect={false}
               autoFocus={!faceUnlock}
               textContentType="password"
-              placeholder="Enter your passcode"
+              placeholder={t('Enter your passcode')}
               onSubmitEditing={handleUnlock}
               returnKeyType="go"
               error={
                 waiting
-                  ? `Too many wrong passcodes. Try again in ${formatWait(lockedUntil - now)}.`
+                  ? t('Too many wrong passcodes. Try again in {value}.', { value: formatWait(lockedUntil - now) })
                   : (error ?? undefined)
               }
             />
           </Shake>
 
           <Button
-            label="Unlock"
+            label={t('Unlock')}
             loading={busy}
             disabled={passcode.length === 0 || waiting}
             onPress={handleUnlock}
           />
           {faceUnlock ? (
             <Button
-              label="Unlock with Face ID"
+              label={t('Unlock with Face ID')}
               variant="ghost"
               disabled={busy || waiting}
               leading={<Ionicons name="scan-outline" size={20} color={colors.text} />}
@@ -186,7 +186,7 @@ export default function Unlock() {
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
-        <Button label="Erase and start over" variant="danger" onPress={handleForget} />
+        <Button label={t('Erase and start over')} variant="danger" onPress={handleForget} />
       </View>
     </ScreenBackground>
   );

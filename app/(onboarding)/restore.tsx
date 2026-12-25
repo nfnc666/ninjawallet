@@ -6,6 +6,7 @@ import { Button, Card, ScreenBackground, ScreenHeader, TextField } from '@/compo
 import { isValidMnemonic, normalizeMnemonic } from '@/wallet/mnemonic';
 import { setDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 297:652 — "restore wallet (your secret phrase)". Accepts a 12 or
@@ -24,8 +25,8 @@ export default function RestoreWallet() {
       // A checksum failure is almost always one mistyped or misordered word.
       setError(
         lengthLooksRight
-          ? 'That phrase fails its checksum. Check the spelling and the word order.'
-          : 'A recovery phrase is 12 or 24 words.',
+          ? t('That phrase fails its checksum. Check the spelling and the word order.')
+          : t('A recovery phrase is 12 or 24 words.'),
       );
       return;
     }
@@ -36,16 +37,14 @@ export default function RestoreWallet() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Restore wallet" />
+      <ScreenHeader title={t('Restore wallet')} />
 
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Text style={styles.headline}>Enter your recovery phrase</Text>
-        <Text style={styles.subhead}>
-          Twelve or twenty-four words, separated by spaces, in their original order.
-        </Text>
+        <Text style={styles.headline}>{t('Enter your recovery phrase')}</Text>
+        <Text style={styles.subhead}>{t('Twelve or twenty-four words, separated by spaces, in their original order.')}</Text>
 
         <TextField
           value={input}
@@ -53,7 +52,7 @@ export default function RestoreWallet() {
             setInput(text);
             setError(null);
           }}
-          placeholder="witch collapse practice feed shame open…"
+          placeholder={t('witch collapse practice feed shame open…')}
           multiline
           numberOfLines={4}
           autoCapitalize="none"
@@ -66,19 +65,16 @@ export default function RestoreWallet() {
         />
 
         <Text style={styles.counter}>
-          {wordCount} {wordCount === 1 ? 'word' : 'words'}
+          {wordCount === 1 ? t('1 word') : t('{count} words', { count: wordCount })}
         </Text>
 
         <Card style={styles.notice}>
-          <Text style={styles.noticeText}>
-            Typing a phrase you were sent by someone else hands them your funds. Only ever restore a
-            phrase you generated yourself.
-          </Text>
+          <Text style={styles.noticeText}>{t('Typing a phrase you were sent by someone else hands them your funds. Only ever restore a phrase you generated yourself.')}</Text>
         </Card>
       </KeyboardAvoidingView>
 
       <View style={styles.actions}>
-        <Button label="Continue" disabled={!lengthLooksRight} onPress={handleContinue} />
+        <Button label={t('Continue')} disabled={!lengthLooksRight} onPress={handleContinue} />
       </View>
     </ScreenBackground>
   );

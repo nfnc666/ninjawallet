@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchHistory, fetchTokenTransfers, type HistoryEntry } from './history';
 import type { NetworkConfig } from './networks';
 import type { Token } from './tokens';
+import { t } from '@/i18n';
 
 export interface HistoryState {
   entries: HistoryEntry[];
@@ -64,7 +65,7 @@ export function useHistory(
         setLoaded({
           key,
           entries: [],
-          error: caught instanceof Error ? caught.message : 'Could not load history.',
+          error: caught instanceof Error ? caught.message : t('Could not load history.'),
         });
       })
       .finally(() => {

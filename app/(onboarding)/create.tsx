@@ -8,22 +8,23 @@ import { generateMnemonic } from '@/wallet/mnemonic';
 import { assertSecureRandomAvailable } from '@/wallet/polyfills';
 import { setDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 const POINTS = [
   {
     icon: 'key-outline',
-    title: 'Your phrase is your wallet',
-    body: 'Twelve words that unlock everything. Whoever has them owns your funds.',
+    title: msg('Your phrase is your wallet'),
+    body: msg('Twelve words that unlock everything. Whoever has them owns your funds.'),
   },
   {
     icon: 'cloud-offline-outline',
-    title: 'It never leaves this device',
-    body: 'No account, no server. Nothing is uploaded.',
+    title: msg('It never leaves this device'),
+    body: msg('No account, no server. Nothing is uploaded.'),
   },
   {
     icon: 'warning-outline',
-    title: 'Nobody can reset it',
-    body: 'Lose the phrase and the funds are gone. No one can recover it.',
+    title: msg('Nobody can reset it'),
+    body: msg('Lose the phrase and the funds are gone. No one can recover it.'),
   },
 ] as const;
 
@@ -43,25 +44,25 @@ export default function CreateWallet() {
       setDraftPhrase(phrase);
       router.replace('/(onboarding)/backup');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create a wallet.');
+      setError(caught instanceof Error ? caught.message : t('Could not create a wallet.'));
       setBusy(false);
     }
   };
 
   return (
     <ScreenBackground glow>
-      <ScreenHeader title="Create wallet" />
+      <ScreenHeader title={t('Create wallet')} />
 
       <View style={styles.body}>
-        <Text style={styles.headline}>Before you start</Text>
+        <Text style={styles.headline}>{t('Before you start')}</Text>
 
         <View style={styles.points}>
           {POINTS.map((point) => (
             <Card key={point.title} style={styles.point}>
               <Ionicons name={point.icon} size={22} color={colors.gradient[1]} />
               <View style={styles.pointText}>
-                <Text style={styles.pointTitle}>{point.title}</Text>
-                <Text style={styles.pointBody}>{point.body}</Text>
+                <Text style={styles.pointTitle}>{t(point.title)}</Text>
+                <Text style={styles.pointBody}>{t(point.body)}</Text>
               </View>
             </Card>
           ))}
@@ -71,7 +72,7 @@ export default function CreateWallet() {
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
 
       <View style={styles.actions}>
-        <Button label="Generate recovery phrase" loading={busy} onPress={handleGenerate} />
+        <Button label={t('Generate recovery phrase')} loading={busy} onPress={handleGenerate} />
       </View>
     </ScreenBackground>
   );

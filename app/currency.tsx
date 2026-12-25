@@ -7,6 +7,7 @@ import { ScreenBackground, ScreenHeader, TextField } from '@/components';
 import { searchCurrencies, type CurrencyCode } from '@/wallet/currency';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * figma 249:2506 ("select currency") — search field over a list of currencies.
@@ -26,12 +27,12 @@ export default function SelectCurrency() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Select currency" />
+      <ScreenHeader title={t('Select currency')} />
 
       <TextField
         value={query}
         onChangeText={setQuery}
-        placeholder="Search…"
+        placeholder={t('Search…')}
         icon="search"
         autoCapitalize="characters"
         autoCorrect={false}
@@ -39,7 +40,7 @@ export default function SelectCurrency() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {results.length === 0 ? (
-          <Text style={styles.empty}>No currency matches “{query.trim()}”.</Text>
+          <Text style={styles.empty}>{t('No currency matches “{query}”.', { query: query.trim() })}</Text>
         ) : (
           results.map((entry) => (
             <Pressable
@@ -52,7 +53,7 @@ export default function SelectCurrency() {
               <Text style={styles.flag}>{entry.flag}</Text>
               <View style={styles.text}>
                 <Text style={styles.label}>{entry.label}</Text>
-                <Text style={styles.name}>{entry.name}</Text>
+                <Text style={styles.name}>{t(entry.name)}</Text>
               </View>
               {entry.code === currency ? (
                 <Ionicons name="checkmark-circle" size={22} color={colors.positive} />
@@ -63,10 +64,7 @@ export default function SelectCurrency() {
           ))
         )}
 
-        <Text style={styles.note}>
-          A display setting only — your coins are unchanged, and this never affects a key or a
-          transaction.
-        </Text>
+        <Text style={styles.note}>{t('A display setting only — your coins are unchanged, and this never affects a key or a transaction.')}</Text>
       </ScrollView>
     </ScreenBackground>
   );

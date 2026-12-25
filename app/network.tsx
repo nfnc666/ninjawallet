@@ -8,6 +8,7 @@ import { Rise, staggerDelay } from '@/motion';
 import { NETWORKS, type NetworkId } from '@/wallet/networks';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * Picks the network the wallet shows and sends on.
@@ -31,12 +32,11 @@ export default function NetworkPicker() {
     // Leaving the test network is the one switch that puts real money at stake.
     if (!network.isMainnet && NETWORKS[id].isMainnet) {
       Alert.alert(
-        `Switch to ${NETWORKS[id].name}?`,
-        'This network moves real money. This wallet has not been security-audited — do not ' +
-          'put in more than you are willing to lose.',
+        t('Switch to {name}?', { name: NETWORKS[id].name }),
+        t('This network moves real money. This wallet has not been security-audited — do not put in more than you are willing to lose.'),
         [
-          { text: 'Stay on testnet', style: 'cancel' },
-          { text: 'Switch anyway', style: 'destructive', onPress: apply },
+          { text: t('Stay on testnet'), style: 'cancel' },
+          { text: t('Switch anyway'), style: 'destructive', onPress: apply },
         ],
       );
       return;
@@ -49,19 +49,16 @@ export default function NetworkPicker() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Network" />
+      <ScreenHeader title={t('Network')} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <Card style={styles.notice}>
           <Ionicons name="information-circle-outline" size={20} color={colors.warning} />
-          <Text style={styles.noticeText}>
-            Your address is the same on every network, but balances are separate. Always send
-            and receive on the same network as the other side.
-          </Text>
+          <Text style={styles.noticeText}>{t('Your address is the same on every network, but balances are separate. Always send and receive on the same network as the other side.')}</Text>
         </Card>
 
         {[
-          { title: 'Networks', items: real },
-          { title: 'Test network', items: test },
+          { title: t('Networks'), items: real },
+          { title: t('Test network'), items: test },
         ].map((group) => (
           <View key={group.title} style={styles.group}>
             <Text style={styles.groupTitle}>{group.title.toUpperCase()}</Text>
@@ -85,8 +82,8 @@ export default function NetworkPicker() {
                       <Text style={styles.rowTitle}>{candidate.name}</Text>
                       <Text style={styles.rowSubtitle}>
                         {candidate.isMainnet
-                          ? `Pays fees in ${candidate.currencySymbol}`
-                          : 'Test funds, no value'}
+                          ? t('Pays fees in {currencySymbol}', { currencySymbol: candidate.currencySymbol })
+                          : t('Test funds, no value')}
                       </Text>
                     </View>
                     {selected ? (
@@ -106,8 +103,8 @@ export default function NetworkPicker() {
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Get test coins</Text>
-              <Text style={styles.rowSubtitle}>Opens a {network.name} faucet</Text>
+              <Text style={styles.rowTitle}>{t('Get test coins')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Opens a {name} faucet', { name: network.name })}</Text>
             </View>
             <Ionicons name="open-outline" size={20} color={colors.textMuted} />
           </Pressable>

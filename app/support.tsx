@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, NinjaLogo, TextField } from '@/components';
 import { PressableScale, Rise } from '@/motion';
 import { colors, layout, radius, spacing, typography } from '@/theme';
+import { t, msg } from '@/i18n';
 
 /**
  * figma 249:3511 ("help-home"), with the content of 249:3228 ("support") and
@@ -25,60 +26,60 @@ import { colors, layout, radius, spacing, typography } from '@/theme';
  */
 const FAQ = [
   {
-    q: 'Why is my transaction pending?',
-    a: "It has been sent but no block has included it yet. On Ethereum that is usually seconds; on Bitcoin it depends on the fee rate you chose against everyone else's, from minutes to hours when the network is busy. Pending coins are shown apart from your balance until they confirm. The app cannot speed up a transaction once it is sent.",
+    q: msg('Why is my transaction pending?'),
+    a: msg('It has been sent but no block has included it yet. On Ethereum that is usually seconds; on Bitcoin it depends on the fee rate you chose against everyone else\'s, from minutes to hours when the network is busy. Pending coins are shown apart from your balance until they confirm. The app cannot speed up a transaction once it is sent.'),
   },
   {
-    q: 'How do I refresh my wallet?',
-    a: 'Pull down on the wallet screen, a coin, or the history. Balances are read live from the chain each time; nothing is cached on a server, because there is no server.',
+    q: msg('How do I refresh my wallet?'),
+    a: msg('Pull down on the wallet screen, a coin, or the history. Balances are read live from the chain each time; nothing is cached on a server, because there is no server.'),
   },
   {
-    q: 'What can I do if my Bitcoin transaction failed?',
-    a: 'If it was never broadcast, the error says why — most often the fee was below what nodes relay, or a coin it spent was already spent. Nothing left your wallet; try again. A broadcast Bitcoin transaction cannot fail in the way an Ethereum one can: it is either confirmed or still waiting.',
+    q: msg('What can I do if my Bitcoin transaction failed?'),
+    a: msg('If it was never broadcast, the error says why — most often the fee was below what nodes relay, or a coin it spent was already spent. Nothing left your wallet; try again. A broadcast Bitcoin transaction cannot fail in the way an Ethereum one can: it is either confirmed or still waiting.'),
   },
   {
-    q: 'Does Ninja Wallet have transaction fees to send or receive?',
-    a: 'Ninja Wallet takes no fee of its own, ever. Sending pays the network fee, which goes to miners or validators and is shown before you sign. Receiving costs nothing. Swaps and fiat purchases go through third parties, who may charge their own.',
+    q: msg('Does Ninja Wallet have transaction fees to send or receive?'),
+    a: msg('No. Sending pays the network fee, which goes to miners or validators and is shown before you sign. Receiving costs nothing. A swap may include a Ninja Wallet fee of at most 1%, shown in the quote before you sign. Fiat purchases go through a third party, who may charge their own fees.'),
   },
   {
-    q: 'I lost my recovery phrase. Can you restore my wallet?',
-    a: 'No. Nobody can. The phrase is the only copy of your keys — it is not stored on any server, so there is nothing to reset. This is the trade-off of self-custody: no one can lock you out, and no one can let you back in.',
+    q: msg('I lost my recovery phrase. Can you restore my wallet?'),
+    a: msg('No. Nobody can. The phrase is the only copy of your keys — it is not stored on any server, so there is nothing to reset. This is the trade-off of self-custody: no one can lock you out, and no one can let you back in.'),
   },
   {
-    q: 'I sent coins to the wrong address.',
-    a: 'Confirmed transactions cannot be reversed by anyone, including us. If the address belongs to an exchange, contact their support quickly — they sometimes recover mistaken deposits. Otherwise the funds are with whoever controls that address.',
+    q: msg('I sent coins to the wrong address.'),
+    a: msg('Confirmed transactions cannot be reversed by anyone, including us. If the address belongs to an exchange, contact their support quickly — they sometimes recover mistaken deposits. Otherwise the funds are with whoever controls that address.'),
   },
   {
-    q: 'Someone asked for my recovery phrase to help me.',
-    a: 'It is a theft attempt, without exception. No support agent, airdrop, wallet or exchange ever needs your phrase. Anyone who has it can empty your wallet immediately and permanently.',
+    q: msg('Someone asked for my recovery phrase to help me.'),
+    a: msg('It is a theft attempt, without exception. No support agent, airdrop, wallet or exchange ever needs your phrase. Anyone who has it can empty your wallet immediately and permanently.'),
   },
   {
-    q: 'My balance shows a dash or an old figure.',
-    a: 'That means the node could not be reached, not that funds are missing. Your balance lives on the chain, not in this app. Pull to refresh, and check the same address in a block explorer to confirm.',
+    q: msg('My balance shows a dash or an old figure.'),
+    a: msg('That means the node could not be reached, not that funds are missing. Your balance lives on the chain, not in this app. Pull to refresh, and check the same address in a block explorer to confirm.'),
   },
   {
-    q: 'Can I try the app without real money?',
-    a: 'Yes. Under Settings › Network, switch to the Sepolia test network. Its coins are free and worthless, so mistakes cost nothing. This wallet has not been security-audited, so trying it there first is a good idea.',
+    q: msg('Can I try the app without real money?'),
+    a: msg('Yes. Under Settings › Network, switch to the Sepolia test network. Its coins are free and worthless, so mistakes cost nothing. This wallet has not been security-audited, so trying it there first is a good idea.'),
   },
   {
-    q: 'Can I use my phrase in another wallet?',
-    a: 'Yes. It is a standard BIP-39 phrase and the addresses follow the registered paths (BIP-44 for Ethereum, BIP-84 for Bitcoin), so any compliant wallet will derive the same addresses.',
+    q: msg('Can I use my phrase in another wallet?'),
+    a: msg('Yes. It is a standard BIP-39 phrase and the addresses follow the registered paths (BIP-44 for Ethereum, BIP-84 for Bitcoin), so any compliant wallet will derive the same addresses.'),
   },
   {
-    q: 'Is there a test mode for Bitcoin?',
-    a: 'No. The Sepolia setting only covers the Ethereum side. Your Bitcoin address is on mainnet whatever that setting says, so a Bitcoin send always moves real money. Only confirmed coins are spent, and the fee and the change are shown before anything is signed. Send a small amount first.',
+    q: msg('Is there a test mode for Bitcoin?'),
+    a: msg('No. The Sepolia setting only covers the Ethereum side. Your Bitcoin address is on mainnet whatever that setting says, so a Bitcoin send always moves real money. Only confirmed coins are spent, and the fee and the change are shown before anything is signed. Send a small amount first.'),
   },
 ] as const;
 
 const LINKS = [
   {
     icon: 'book-outline',
-    label: 'How self-custody works',
+    label: msg('How self-custody works'),
     url: 'https://ethereum.org/en/wallets/',
   },
   {
     icon: 'shield-outline',
-    label: 'Spotting crypto scams',
+    label: msg('Spotting crypto scams'),
     url: 'https://ethereum.org/en/security/',
   },
 ] as const;
@@ -91,8 +92,8 @@ export default function Support() {
   const matches = FAQ.map((entry, index) => ({ entry, index })).filter(
     ({ entry }) =>
       needle === '' ||
-      entry.q.toLowerCase().includes(needle) ||
-      entry.a.toLowerCase().includes(needle),
+      t(entry.q).toLowerCase().includes(needle) ||
+      t(entry.a).toLowerCase().includes(needle),
   );
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(wallet)'));
@@ -112,7 +113,7 @@ export default function Support() {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={t('Close')}
               hitSlop={12}
               onPress={close}
             >
@@ -120,7 +121,7 @@ export default function Support() {
             </Pressable>
           </View>
           <Rise>
-            <Text style={styles.greeting}>hi there!{'\n'}How can we help?</Text>
+            <Text style={styles.greeting}>{t('hi there!\nHow can we help?')}</Text>
           </Rise>
           <PressableScale
             accessibilityRole="button"
@@ -128,7 +129,7 @@ export default function Support() {
             pressedScale={0.98}
             style={styles.assetsButton}
           >
-            <Text style={styles.assetsText}>Supported assets</Text>
+            <Text style={styles.assetsText}>{t('Supported assets')}</Text>
           </PressableScale>
         </SafeAreaView>
       </LinearGradient>
@@ -140,10 +141,7 @@ export default function Support() {
       >
         <Card style={styles.notice}>
           <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.warning} />
-          <Text style={styles.noticeText}>
-            There is no live support chat, and there never will be one that asks for your keys.
-            Anyone contacting you claiming to be Ninja Wallet support is an impostor.
-          </Text>
+          <Text style={styles.noticeText}>{t('There is no live support chat, and there never will be one that asks for your keys. Anyone contacting you claiming to be Ninja Wallet support is an impostor.')}</Text>
         </Card>
 
         <Card style={styles.faqCard}>
@@ -153,14 +151,14 @@ export default function Support() {
               setQuery(text);
               setOpen(null);
             }}
-            placeholder="Search for help"
+            placeholder={t('Search for help')}
             icon="search"
             autoCapitalize="none"
             autoCorrect={false}
           />
 
           {matches.length === 0 ? (
-            <Text style={styles.empty}>Nothing matches “{query.trim()}”.</Text>
+            <Text style={styles.empty}>{t('Nothing matches “{query}”.', { query: query.trim() })}</Text>
           ) : (
             matches.map(({ entry, index }) => {
               const expanded = open === index;
@@ -173,7 +171,7 @@ export default function Support() {
                   style={({ pressed }) => [styles.faq, pressed && styles.faqPressed]}
                 >
                   <View style={styles.faqHead}>
-                    <Text style={styles.question}>{entry.q}</Text>
+                    <Text style={styles.question}>{t(entry.q)}</Text>
                     <Ionicons
                       name={expanded ? 'chevron-down' : 'chevron-forward'}
                       size={18}
@@ -182,7 +180,7 @@ export default function Support() {
                   </View>
                   {expanded ? (
                     <Rise distance={6}>
-                      <Text style={styles.answer}>{entry.a}</Text>
+                      <Text style={styles.answer}>{t(entry.a)}</Text>
                     </Rise>
                   ) : null}
                 </Pressable>
@@ -191,7 +189,7 @@ export default function Support() {
           )}
         </Card>
 
-        <Text style={styles.sectionTitle}>Read more</Text>
+        <Text style={styles.sectionTitle}>{t('Read more')}</Text>
 
         {LINKS.map((link) => (
           <Pressable
@@ -201,7 +199,7 @@ export default function Support() {
             style={({ pressed }) => [styles.link, pressed && styles.faqPressed]}
           >
             <Ionicons name={link.icon} size={20} color={colors.textMuted} />
-            <Text style={styles.linkLabel}>{link.label}</Text>
+            <Text style={styles.linkLabel}>{t(link.label)}</Text>
             <Ionicons name="open-outline" size={18} color={colors.textMuted} />
           </Pressable>
         ))}

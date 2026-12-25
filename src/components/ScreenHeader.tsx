@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 
 import { colors, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 interface ScreenHeaderProps {
   /** Rendered uppercase and centred, as on every detail screen in the design. */
@@ -21,7 +22,7 @@ export function ScreenHeader({ title, onBack, showBack = true, right }: ScreenHe
         {showBack ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('Go back')}
             hitSlop={12}
             onPress={onBack ?? (() => router.back())}
           >

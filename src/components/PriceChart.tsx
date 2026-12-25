@@ -7,6 +7,7 @@ import { formatFiat } from '@/wallet/prices';
 import type { CurrencyCode } from '@/wallet/currency';
 import { useDrawIn } from '@/motion';
 import { colors, spacing, typography } from '@/theme';
+import { dateLocale, t } from '@/i18n';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -129,9 +130,7 @@ export function PriceChart({
   if (series.points.length === 0) {
     return (
       <View style={[styles.empty, { height }]}>
-        <Text style={[styles.emptyText, onCard && styles.emptyOnCard]}>
-          No price history for this range.
-        </Text>
+        <Text style={[styles.emptyText, onCard && styles.emptyOnCard]}>{t('No price history for this range.')}</Text>
       </View>
     );
   }
@@ -140,9 +139,7 @@ export function PriceChart({
     <View
       accessibilityRole="image"
       accessibilityLabel={
-        `Price chart. Low ${formatFiat(series.low, currency)}, ` +
-        `high ${formatFiat(series.high, currency)}, ` +
-        `change ${series.changePercent.toFixed(2)} percent.`
+        t('Price chart. Low {value}, high {value2}, change {changePercent} percent.', { value: formatFiat(series.low, currency), value2: formatFiat(series.high, currency), changePercent: series.changePercent.toFixed(2) })
       }
     >
       {onCard ? (
@@ -160,8 +157,8 @@ export function PriceChart({
         </Text>
         <Text style={styles.readoutLabel}>
           {scrubbed !== null
-            ? new Date(scrubbed.timestamp).toLocaleString()
-            : 'High in this range'}
+            ? new Date(scrubbed.timestamp).toLocaleString(dateLocale())
+            : t('High in this range')}
         </Text>
       </View>
       )}
@@ -244,8 +241,8 @@ export function PriceChart({
         </View>
       ) : (
         <View style={styles.bounds}>
-          <Text style={styles.boundLabel}>Low {formatFiat(series.low, currency)}</Text>
-          <Text style={styles.boundLabel}>High {formatFiat(series.high, currency)}</Text>
+          <Text style={styles.boundLabel}>{t('Low {value}', { value: formatFiat(series.low, currency) })}</Text>
+          <Text style={styles.boundLabel}>{t('High {value}', { value: formatFiat(series.high, currency) })}</Text>
         </View>
       )}
     </View>

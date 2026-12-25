@@ -44,6 +44,8 @@ import { usePriceSeries } from '@/wallet/usePriceSeries';
 import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { dateLocale, formatNumber, t } from '@/i18n';
+import { formatUnits } from 'ethers';
 
 type ChartMode = 'price' | 'balance';
 type Tab = 'activity' | 'about';
@@ -105,7 +107,7 @@ export default function CoinDetail() {
     held !== null && price !== undefined ? fiatValue(held, unit.decimals, price) : null;
 
   // The balance view draws the holding at past prices, so it needs a holding.
-  const heldCoins = held !== null ? Number(formatAmount(held, { ...unit, precision: 18 })) : null;
+  const heldCoins = held !== null ? Number(formatUnits(held, unit.decimals)) : null;
   const series = useMemo(() => {
     if (chart.series === null) return null;
     if (mode === 'price') return chart.series;
@@ -146,7 +148,7 @@ export default function CoinDetail() {
           isBitcoin ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Bitcoin settings"
+              accessibilityLabel={t('Bitcoin settings')}
               hitSlop={12}
               onPress={() => router.push('/bitcoin/settings')}
             >
@@ -183,13 +185,13 @@ export default function CoinDetail() {
               <View style={styles.edgeRow}>
                 <EdgePill
                   side="left"
-                  label="Send"
+                  label={t('Send')}
                   icon="trending-up"
                   onPress={() => router.push(`/send/${symbol}`)}
                 />
                 <EdgePill
                   side="right"
-                  label="Receive"
+                  label={t('Receive')}
                   icon="trending-down"
                   onPress={() => router.push(`/receive/${symbol}`)}
                 />
@@ -200,12 +202,12 @@ export default function CoinDetail() {
                   <>
                     <Text style={styles.bandLabel}>
                       {scrubbed !== null
-                        ? new Date(scrubbed.timestamp).toLocaleString()
+                        ? new Date(scrubbed.timestamp).toLocaleString(dateLocale())
                         : mode === 'balance'
-                          ? `Your ${symbol}`
-                          : 'Current Coin Price'}
+                          ? t('Your {symbol}', { symbol })
+                          : t('Current Coin Price')}
                       <Text style={styles.bandDot}> ● </Text>
-                      in {currencyLabel}
+                      {t('in {currency}', { currency: currencyLabel })}
                     </Text>
                     {headline !== null ? (
                       <Text style={styles.bandValue}>{formatFiat(headline, currency)}</Text>
@@ -215,8 +217,8 @@ export default function CoinDetail() {
                   </>
                 ) : (
                   <>
-                    <Text style={styles.bandLabel}>Test coins</Text>
-                    <Text style={styles.bandValue}>No market price</Text>
+                    <Text style={styles.bandLabel}>{t('Test coins')}</Text>
+                    <Text style={styles.bandValue}>{t('No market price')}</Text>
                   </>
                 )}
               </View>
@@ -226,14 +228,18 @@ export default function CoinDetail() {
                   {change !== null ? (
                     <View
                       style={styles.changePill}
-                      accessibilityLabel={`${change >= 0 ? 'Up' : 'Down'} ${Math.abs(change).toFixed(2)} percent over ${range}`}
+                      accessibilityLabel={
+                        change >= 0
+                          ? t('Up {change} percent over {range}', { change: formatNumber(Math.abs(change)), range })
+                          : t('Down {change} percent over {range}', { change: formatNumber(Math.abs(change)), range })
+                      }
                     >
                       <Ionicons
                         name={change >= 0 ? 'arrow-up' : 'arrow-down'}
                         size={18}
                         color={colors.textInverse}
                       />
-                      <Text style={styles.changeText}>{Math.abs(change).toFixed(2)}%</Text>
+                      <Text style={styles.changeText}>{formatNumber(Math.abs(change))}%</Text>
                     </View>
                   ) : null}
 
@@ -247,7 +253,7 @@ export default function CoinDetail() {
                         style={[styles.segmentItem, option === mode && styles.segmentActive]}
                       >
                         <Text style={styles.segmentText}>
-                          {option === 'price' ? 'Price' : 'Balance'}
+                          {option === 'price' ? t('Price') : t('Balance')}
                         </Text>
                       </Pressable>
                     ))}
@@ -257,12 +263,12 @@ export default function CoinDetail() {
                     {chart.error !== null ? (
                       <View style={styles.chartMessage}>
                         <Text style={styles.onCardText}>{chart.error}</Text>
-                        <Button label="Try again" variant="glass" onPress={chart.refresh} />
+                        <Button label={t('Try again')} variant="glass" onPress={chart.refresh} />
                       </View>
                     ) : mode === 'balance' && heldCoins === null ? (
                       <View style={styles.chartMessage}>
                         <Text style={styles.onCardText}>
-                          {balanceError ?? 'Waiting for your balance…'}
+                          {balanceError ?? t('Waiting for your balance…')}
                         </Text>
                       </View>
                     ) : series !== null ? (
@@ -281,9 +287,7 @@ export default function CoinDetail() {
                   </View>
 
                   {mode === 'balance' ? (
-                    <Text style={styles.chartNote}>
-                      What you hold now, at each past price — not a record of past balances.
-                    </Text>
+                    <Text style={styles.chartNote}>{t('What you hold now, at each past price — not a record of past balances.')}</Text>
                   ) : null}
 
                   <View style={styles.ranges}>
@@ -301,10 +305,7 @@ export default function CoinDetail() {
                   </View>
                 </>
               ) : (
-                <Text style={[styles.onCardText, styles.testnetNote]}>
-                  {network.name} coins are free and have no market, so there is no price to chart.
-                  Pick a real network under Settings › Network to see real prices.
-                </Text>
+                <Text style={[styles.onCardText, styles.testnetNote]}>{t('{name} coins are free and have no market, so there is no price to chart. Pick a real network under Settings › Network to see real prices.', { name: network.name })}</Text>
               )}
             </LinearGradient>
           </Rise>
@@ -315,7 +316,7 @@ export default function CoinDetail() {
             style={styles.holding}
             accessible
             accessibilityLabel={
-              held !== null ? `${formatAmount(held, unit)} ${symbol}` : 'Balance unavailable'
+              held !== null ? `${formatAmount(held, unit)} ${symbol}` : t('Balance unavailable')
             }
           >
             <View style={styles.holdingSide}>
@@ -334,7 +335,7 @@ export default function CoinDetail() {
               <Text style={styles.holdingValue}>
                 {holdingFiat !== null ? formatFiat(holdingFiat, currency) : '—'}
               </Text>
-              <Text style={styles.holdingLabel}>Value</Text>
+              <Text style={styles.holdingLabel}>{t('Value')}</Text>
             </View>
           </View>
         </Rise>
@@ -342,10 +343,7 @@ export default function CoinDetail() {
         {/* Unconfirmed coins are called out, never folded into the balance:
             a transaction in the mempool can still be replaced or dropped. */}
         {isBitcoin && pending !== 0n ? (
-          <Text style={styles.pending}>
-            {pending > 0n ? '+' : '−'}
-            {formatAmount(pending < 0n ? -pending : pending, unit)} {symbol} unconfirmed
-          </Text>
+          <Text style={styles.pending}>{t('{value}{amount} {symbol} unconfirmed', { value: pending > 0n ? '+' : '−', amount: formatAmount(pending < 0n ? -pending : pending, unit), symbol })}</Text>
         ) : null}
 
         {balanceError !== null ? <Text style={styles.error}>{balanceError}</Text> : null}
@@ -353,10 +351,7 @@ export default function CoinDetail() {
         {isBitcoin ? (
           <Card style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.noticeText}>
-              Read live from the bitcoin chain, for the one address shown under Receive. This is
-              mainnet: real money, whatever network the Ethereum side is on.
-            </Text>
+            <Text style={styles.noticeText}>{t('Read live from the bitcoin chain, for the one address shown under Receive. This is mainnet: real money, whatever network the Ethereum side is on.')}</Text>
           </Card>
         ) : (
           <ActionBar symbol={symbol} />
@@ -365,11 +360,7 @@ export default function CoinDetail() {
         {token !== undefined ? (
           <Card style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.textMuted} />
-            <Text style={styles.noticeText}>
-              {symbol} is an ERC-20 on {network.name}. Sending it still costs gas in{' '}
-              {network.currencySymbol}, which is deducted from your {network.currencySymbol}{' '}
-              balance, not from your {symbol}.
-            </Text>
+            <Text style={styles.noticeText}>{t('{symbol} is an ERC-20 on {name}. Sending it still costs gas in {currencySymbol}, which is deducted from your {currencySymbol2} balance, not from your {symbol2}.', { symbol, name: network.name, currencySymbol: network.currencySymbol, currencySymbol2: network.currencySymbol, symbol2: symbol })}</Text>
           </Card>
         ) : null}
 
@@ -383,7 +374,7 @@ export default function CoinDetail() {
               style={[styles.tab, option === tab && styles.tabActive]}
             >
               <Text style={[styles.tabText, option === tab && styles.tabTextActive]}>
-                {option === 'activity' ? 'ACTIVITY' : 'ABOUT'}
+                {option === 'activity' ? t('ACTIVITY') : t('ABOUT')}
               </Text>
             </Pressable>
           ))}
@@ -393,7 +384,7 @@ export default function CoinDetail() {
           <About
             name={asset?.name ?? symbol}
             symbol={symbol}
-            networkName={isBitcoin ? 'Bitcoin mainnet' : network.name}
+            networkName={isBitcoin ? t('Bitcoin mainnet') : network.name}
             contract={token?.address ?? null}
             decimals={unit.decimals}
             address={address ?? null}
@@ -410,17 +401,14 @@ export default function CoinDetail() {
         ) : historyError !== null ? (
           <Card style={styles.activity}>
             <Text style={styles.activityText}>{historyError}</Text>
-            <Button label="Try again" variant="ghost" onPress={refresh} />
+            <Button label={t('Try again')} variant="ghost" onPress={refresh} />
           </Card>
         ) : loading && entries.length === 0 ? (
           <Card style={styles.activity}>
             <ActivityIndicator color={colors.text} />
           </Card>
         ) : entries.length === 0 ? (
-          <Text style={styles.activityEmpty}>
-            You don’t have any {symbol} activity yet. Anything you send or receive will show up
-            here.
-          </Text>
+          <Text style={styles.activityEmpty}>{t('You don’t have any {symbol} activity yet. Anything you send or receive will show up here.', { symbol })}</Text>
         ) : (
           <View style={styles.historyList}>
             {entries.map((entry, index) => (
@@ -481,10 +469,10 @@ function EdgePill({
  */
 function ActionBar({ symbol }: { symbol: string }) {
   const actions = [
-    { label: 'Swap', icon: 'repeat', onPress: () => router.push('/(wallet)/swap') },
-    { label: 'Buy', icon: 'logo-usd', onPress: () => router.push('/buy') },
+    { label: t('Swap'), icon: 'repeat', onPress: () => router.push('/(wallet)/swap') },
+    { label: t('Buy'), icon: 'logo-usd', onPress: () => router.push('/buy') },
     {
-      label: 'Sell',
+      label: t('Sell'),
       icon: 'cash-outline',
       onPress: () => router.push({ pathname: '/buy', params: { side: 'sell' } }),
     },
@@ -545,13 +533,13 @@ function About({
   const [copied, setCopied] = useState(false);
 
   const rows: [string, string][] = [
-    ['Asset', `${name} (${symbol})`],
-    ['Network', networkName],
-    ['Type', contract === null ? 'Native coin' : 'ERC-20 token'],
+    [t('Asset'), `${name} (${symbol})`],
+    [t('Network'), networkName],
+    [t('Type'), contract === null ? t('Native coin') : t('ERC-20 token')],
     ...(contract !== null
-      ? ([['Contract', shortenAddress(contract, 10, 8)]] as [string, string][])
+      ? ([[t('Contract'), shortenAddress(contract, 10, 8)]] as [string, string][])
       : []),
-    ['Decimals', String(decimals)],
+    [t('Decimals'), String(decimals)],
   ];
 
   return (
@@ -566,21 +554,21 @@ function About({
       {address !== null ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Copy your ${symbol} address`}
+          accessibilityLabel={t('Copy your {symbol} address', { symbol })}
           onPress={async () => {
             await Clipboard.setStringAsync(address);
             setCopied(true);
           }}
           style={styles.aboutRow}
         >
-          <Text style={styles.aboutLabel}>Your address</Text>
-          <Text style={styles.aboutValue}>{copied ? 'Copied' : shortenAddress(address, 8, 6)}</Text>
+          <Text style={styles.aboutLabel}>{t('Your address')}</Text>
+          <Text style={styles.aboutValue}>{copied ? t('Copied') : shortenAddress(address, 8, 6)}</Text>
         </Pressable>
       ) : null}
 
       {explorerUrl !== null ? (
         <Button
-          label="Open in explorer"
+          label={t('Open in explorer')}
           variant="ghost"
           onPress={() => Linking.openURL(explorerUrl)}
         />

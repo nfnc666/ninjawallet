@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CoinIcon } from './CoinIcon';
 import { PressableScale } from '@/motion';
 import { colors, radius, spacing, typography } from '@/theme';
+import { formatNumber } from '@/i18n';
 
 interface CoinRowProps {
   symbol: string;
@@ -67,7 +68,7 @@ export function CoinRow({
                   ]}
                 >
                   {priceChangePercent >= 0 ? '+' : '−'}
-                  {Math.abs(priceChangePercent).toFixed(2)}%
+                  {formatNumber(Math.abs(priceChangePercent))}%
                 </Text>
               ) : null}
             </View>
@@ -79,7 +80,7 @@ export function CoinRow({
         <View style={styles.right}>
           {changePercent !== undefined ? (
             <Text style={[styles.change, { color: isPositive ? colors.positive : colors.negative }]}>
-              {isPositive ? '↑' : '↓'} {Math.abs(changePercent).toFixed(2)}%
+              {isPositive ? '↑' : '↓'} {formatNumber(Math.abs(changePercent))}%
             </Text>
           ) : null}
           {value ? <Text style={styles.value}>{value}</Text> : null}

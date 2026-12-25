@@ -6,6 +6,7 @@ import { Button, ScreenBackground, ScreenHeader } from '@/components';
 import { pickVerificationIndices } from '@/wallet/mnemonic';
 import { getDraftPhrase } from '@/wallet/onboardingDraft';
 import { colors, radius, spacing, typography } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * Quizzes the user on three random words so a phrase nobody wrote down cannot
@@ -60,11 +61,11 @@ export default function VerifyPhrase() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title={`Check ${step + 1} of ${indices.length}`} />
+      <ScreenHeader title={t('Check {value} of {count}', { value: step + 1, count: indices.length })} />
 
       <View style={styles.body}>
-        <Text style={styles.headline}>Which word is number {targetIndex + 1}?</Text>
-        <Text style={styles.subhead}>Pick it from your written copy.</Text>
+        <Text style={styles.headline}>{t('Which word is number {value}?', { value: targetIndex + 1 })}</Text>
+        <Text style={styles.subhead}>{t('Pick it from your written copy.')}</Text>
 
         <View style={styles.options}>
           {options.map((word) => {
@@ -87,13 +88,13 @@ export default function VerifyPhrase() {
         </View>
 
         {wrongPick !== null ? (
-          <Text style={styles.error}>That is not word {targetIndex + 1}. Check your paper copy.</Text>
+          <Text style={styles.error}>{t('That is not word {value}. Check your paper copy.', { value: targetIndex + 1 })}</Text>
         ) : null}
       </View>
 
       <View style={styles.actions}>
         <Button
-          label="Show the phrase again"
+          label={t('Show the phrase again')}
           variant="ghost"
           onPress={() => router.replace('/(onboarding)/backup')}
         />

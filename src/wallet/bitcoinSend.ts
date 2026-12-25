@@ -3,6 +3,7 @@ import { HDNodeWallet, getBytes } from 'ethers';
 
 import { BITCOIN_API_URL, BitcoinUnavailableError } from './bitcoin';
 import { paths } from './derivation';
+import { t } from '@/i18n';
 
 /**
  * Spending bitcoin: reading the coins an address holds, choosing which to
@@ -86,7 +87,7 @@ export function outputScriptFor(address: string): Uint8Array {
   try {
     return btc.OutScript.encode(btc.Address(btc.NETWORK).decode(address.trim()));
   } catch {
-    throw new Error('That is not a valid Bitcoin mainnet address.');
+    throw new Error(t('That is not a valid Bitcoin mainnet address.'));
   }
 }
 
@@ -105,7 +106,7 @@ export async function fetchUtxos(address: string): Promise<Utxo[]> {
   // Any mainnet form, since a swept key can hold coins on 1… and 3… addresses
   // too. Decoding with its checksum is also what keeps the string safe to put
   // in a URL path: only base58 or bech32 characters get through.
-  if (!isBitcoinAddress(address)) throw new BitcoinUnavailableError('Not a Bitcoin mainnet address.');
+  if (!isBitcoinAddress(address)) throw new BitcoinUnavailableError(t('Not a Bitcoin mainnet address.'));
   const body = await request(`/address/${address.trim()}/utxo`);
   const items = Array.isArray(body) ? body : [];
 
@@ -149,7 +150,7 @@ export async function fetchFeeRates(): Promise<FeeRates> {
   const normal = validRate(body?.['3']) ?? validRate(body?.['6']);
   const slow = validRate(body?.['6']) ?? validRate(body?.['12']);
   if (fast === null || normal === null || slow === null) {
-    throw new BitcoinUnavailableError('The explorer did not return fee rates. Try again shortly.');
+    throw new BitcoinUnavailableError(t('The explorer did not return fee rates. Try again shortly.'));
   }
   return clampRates({ fast, normal, slow });
 }
@@ -189,12 +190,12 @@ export function planSpend(params: {
 }): SpendPlan {
   const { utxos, to, changeAddress, amount, feeRate } = params;
 
-  if (!Number.isFinite(feeRate) || feeRate < 1) throw new Error('The fee rate is not valid.');
+  if (!Number.isFinite(feeRate) || feeRate < 1) throw new Error(t('The fee rate is not valid.'));
   if (feeRate > MAX_FEE_RATE) {
-    throw new Error(`A fee rate of ${feeRate} sat/vB is far above anything real. Not signing.`);
+    throw new Error(t('A fee rate of {feeRate} sat/vB is far above anything real. Not signing.', { feeRate }));
   }
   if (amount < DUST_SATS) {
-    throw new Error(`The smallest amount the network relays is ${DUST_SATS} satoshis.`);
+    throw new Error(t('The smallest amount the network relays is {DUST_SATS} satoshis.', { DUST_SATS }));
   }
 
   const toScript = outputScriptFor(to);
@@ -240,9 +241,8 @@ export function planSpend(params: {
   const needed = amount + feeFor(Math.max(spendable.length, 1), false).fee;
   const pending = utxos.some((utxo) => !utxo.confirmed);
   throw new Error(
-    `Not enough confirmed bitcoin: this needs ${needed} satoshis including the fee, and ` +
-      `${total} are spendable.` +
-      (pending ? ' Some of your coins are still unconfirmed and cannot be spent yet.' : ''),
+    t('Not enough confirmed bitcoin: this needs {needed} satoshis including the fee, and {total} are spendable.', { needed, total }) +
+      (pending ? ` ${t('Some of your coins are still unconfirmed and cannot be spent yet.')}` : ''),
   );
 }
 
@@ -269,12 +269,12 @@ export function signSpend(params: {
   try {
     const payment = btc.p2wpkh(publicKey, btc.NETWORK);
     if (payment.address !== fromAddress) {
-      throw new Error('The signing key does not match the address being spent from.');
+      throw new Error(t('The signing key does not match the address being spent from.'));
     }
 
     const spent = plan.inputs.reduce((total, utxo) => total + utxo.value, 0n);
     if (spent !== plan.amount + plan.fee + plan.change) {
-      throw new Error('The spend plan does not add up. Not signing.');
+      throw new Error(t('The spend plan does not add up. Not signing.'));
     }
 
     const tx = new btc.Transaction();
@@ -294,7 +294,7 @@ export function signSpend(params: {
     // The library computes the fee from the inputs and outputs it actually
     // serialised. It has to be the fee that was shown on the review screen.
     if (tx.fee !== plan.fee) {
-      throw new Error('The signed transaction pays a different fee than the one reviewed.');
+      throw new Error(t('The signed transaction pays a different fee than the one reviewed.'));
     }
 
     return { hex: tx.hex, txid: tx.id, vsize: tx.vsize };
@@ -305,22 +305,22 @@ export function signSpend(params: {
 
 /** Fetches a transaction's raw bytes from the explorer. */
 export async function fetchRawTransaction(txid: string): Promise<Uint8Array> {
-  if (!/^[0-9a-f]{64}$/i.test(txid)) throw new Error('Not a transaction id.');
+  if (!/^[0-9a-f]{64}$/i.test(txid)) throw new Error(t('Not a transaction id.'));
 
   let response: Response;
   try {
     response = await fetch(`${BITCOIN_API_URL}/tx/${txid}/hex`);
   } catch (caught) {
     throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the bitcoin explorer.'),
     );
   }
   if (!response.ok)
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
+    throw new BitcoinUnavailableError(t('Bitcoin explorer returned {status}.', { status: response.status }));
 
   const hex = (await response.text()).trim();
   if (!/^([0-9a-f]{2})+$/i.test(hex)) {
-    throw new BitcoinUnavailableError('The explorer returned something that is not a transaction.');
+    throw new BitcoinUnavailableError(t('The explorer returned something that is not a transaction.'));
   }
   return Uint8Array.from(hex.match(/../g) as string[], (byte) => parseInt(byte, 16));
 }
@@ -353,10 +353,10 @@ export async function verifyCoins(
         disableScriptCheck: true,
       });
     } catch {
-      throw new Error('A coin could not be checked against its transaction. Not signing.');
+      throw new Error(t('A coin could not be checked against its transaction. Not signing.'));
     }
     if (previous.id !== coin.txid.toLowerCase()) {
-      throw new Error('The explorer sent a different transaction than the coin names. Not signing.');
+      throw new Error(t('The explorer sent a different transaction than the coin names. Not signing.'));
     }
     const output = coin.vout < previous.outputsLength ? previous.getOutput(coin.vout) : null;
     const expected = scriptFor(coin);
@@ -367,14 +367,14 @@ export async function verifyCoins(
       output.script.length !== expected.length ||
       output.script.some((byte, i) => byte !== expected[i])
     ) {
-      throw new Error('A coin is not what the explorer reported. Not signing.');
+      throw new Error(t('A coin is not what the explorer reported. Not signing.'));
     }
   }
 }
 
 /** Broadcasts a signed transaction and returns its id. */
 export async function broadcast(hex: string): Promise<string> {
-  if (!/^[0-9a-f]+$/i.test(hex)) throw new Error('Not a serialised transaction.');
+  if (!/^[0-9a-f]+$/i.test(hex)) throw new Error(t('Not a serialised transaction.'));
 
   let response: Response;
   try {
@@ -385,7 +385,7 @@ export async function broadcast(hex: string): Promise<string> {
     });
   } catch (caught) {
     throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the bitcoin explorer.'),
     );
   }
 
@@ -393,10 +393,10 @@ export async function broadcast(hex: string): Promise<string> {
   if (!response.ok) {
     // The node's own reason — "min relay fee not met", "bad-txns-inputs-
     // missingorspent" — is the useful part, so it is passed on.
-    throw new BitcoinUnavailableError(`The network rejected the transaction: ${text || response.status}`);
+    throw new BitcoinUnavailableError(t('The network rejected the transaction: {value}', { value: text || response.status }));
   }
   if (!/^[0-9a-f]{64}$/i.test(text)) {
-    throw new BitcoinUnavailableError('The explorer accepted the transaction but returned no id.');
+    throw new BitcoinUnavailableError(t('The explorer accepted the transaction but returned no id.'));
   }
   return text;
 }
@@ -407,14 +407,14 @@ async function request(path: string): Promise<unknown> {
     response = await fetch(`${BITCOIN_API_URL}${path}`, { headers: { accept: 'application/json' } });
   } catch (caught) {
     throw new BitcoinUnavailableError(
-      caught instanceof Error ? caught.message : 'Could not reach the bitcoin explorer.',
+      caught instanceof Error ? caught.message : t('Could not reach the bitcoin explorer.'),
     );
   }
   if (response.status === 429) {
-    throw new BitcoinUnavailableError('Bitcoin explorer is rate limiting. Try again shortly.');
+    throw new BitcoinUnavailableError(t('Bitcoin explorer is rate limiting. Try again shortly.'));
   }
   if (!response.ok) {
-    throw new BitcoinUnavailableError(`Bitcoin explorer returned ${response.status}.`);
+    throw new BitcoinUnavailableError(t('Bitcoin explorer returned {status}.', { status: response.status }));
   }
   return response.json();
 }

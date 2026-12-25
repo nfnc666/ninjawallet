@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { colors, layout } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * Coin marks.
@@ -65,7 +66,7 @@ export function CoinIcon({ symbol, size = layout.iconSize, imageUri }: CoinIconP
         onError={() => setImageFailed(true)}
         style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: FALLBACK.background }}
         accessibilityRole="image"
-        accessibilityLabel={`${symbol} icon`}
+        accessibilityLabel={t('{symbol} icon', { symbol })}
       />
     );
   }
@@ -77,7 +78,7 @@ export function CoinIcon({ symbol, size = layout.iconSize, imageUri }: CoinIconP
         { width: size, height: size, borderRadius: size / 2, backgroundColor: brand.background },
       ]}
       accessibilityRole="image"
-      accessibilityLabel={`${symbol} icon`}
+      accessibilityLabel={t('{symbol} icon', { symbol })}
     >
       <CoinGlyph symbol={symbol} size={glyphSize} color={brand.foreground} />
     </View>

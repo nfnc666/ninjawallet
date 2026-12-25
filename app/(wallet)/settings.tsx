@@ -15,10 +15,12 @@ import {
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useSecretOnScreen } from '@/security/useSecretOnScreen';
+import { LANGUAGES, t } from '@/i18n';
 
 /** figma 249:3595 ("setting") — grouped rows on the dark surface. */
 export default function Settings() {
-  const { network, addresses, currency, lock, forgetWallet, walletWiped } = useWallet();
+  const { network, addresses, currency, languageChoice, lock, forgetWallet, walletWiped } =
+    useWallet();
   const [revealPasscode, setRevealPasscode] = useState('');
   const [revealedPhrase, setRevealedPhrase] = useState<string | null>(null);
   useSecretOnScreen(revealedPhrase !== null);
@@ -40,22 +42,22 @@ export default function Settings() {
       }
       setRevealError(
         caught instanceof WrongPasscodeError
-          ? 'Wrong passcode.'
+          ? t('Wrong passcode.')
           : caught instanceof LockedOutError
-            ? 'Too many wrong passcodes. Try again later.'
-            : 'Could not read the wallet.',
+            ? t('Too many wrong passcodes. Try again later.')
+            : t('Could not read the wallet.'),
       );
     }
   };
 
   const handleErase = () => {
     Alert.alert(
-      'Erase this wallet?',
-      'The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.',
+      t('Erase this wallet?'),
+      t('The encrypted key is deleted from this device. Without your recovery phrase the funds are gone for good.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Erase',
+          text: t('Erase'),
           style: 'destructive',
           onPress: async () => {
             await forgetWallet();
@@ -68,19 +70,35 @@ export default function Settings() {
 
   return (
     <ScreenBackground>
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title={t('Settings')} />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
-        <Section title="Display">
+        <Section title={t('Display')}>
+          <Pressable
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            onPress={() => router.push('/language')}
+            accessibilityRole="button"
+          >
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>{t('Language')}</Text>
+              <Text style={styles.rowSubtitle}>
+                {languageChoice === 'system'
+                  ? t('Device language')
+                  : (LANGUAGES.find((entry) => entry.code === languageChoice)?.name ?? '')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          </Pressable>
+
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() => router.push('/currency')}
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Currency</Text>
+              <Text style={styles.rowTitle}>{t('Currency')}</Text>
               <Text style={styles.rowSubtitle}>
-                {findCurrency(currency)?.name ?? currency.toUpperCase()}
+                {t(findCurrency(currency)?.name ?? currency.toUpperCase())}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
@@ -92,27 +110,27 @@ export default function Settings() {
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Markets</Text>
-              <Text style={styles.rowSubtitle}>Prices and 24-hour movers</Text>
+              <Text style={styles.rowTitle}>{t('Markets')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Prices and 24-hour movers')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
         </Section>
 
-        <Section title="Addresses">
-          <AddressRow label="Ethereum" value={addresses?.evm ?? null} />
-          <AddressRow label="Bitcoin" value={addresses?.bitcoin ?? null} />
+        <Section title={t('Addresses')}>
+          <AddressRow label={t('Ethereum')} value={addresses?.evm ?? null} />
+          <AddressRow label={t('Bitcoin')} value={addresses?.bitcoin ?? null} />
         </Section>
 
-        <Section title="Security">
+        <Section title={t('Security')}>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() => router.push('/security')}
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Security</Text>
-              <Text style={styles.rowSubtitle}>Backup, passcode and lock</Text>
+              <Text style={styles.rowTitle}>{t('Security')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Backup, passcode and lock')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
@@ -127,8 +145,8 @@ export default function Settings() {
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Show recovery phrase</Text>
-              <Text style={styles.rowSubtitle}>Requires your passcode</Text>
+              <Text style={styles.rowTitle}>{t('Show recovery phrase')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Requires your passcode')}</Text>
             </View>
             <Ionicons
               name={revealOpen ? 'chevron-up' : 'chevron-down'}
@@ -146,12 +164,12 @@ export default function Settings() {
                     onChangeText={setRevealPasscode}
                     secureTextEntry
                     autoCapitalize="none"
-                    placeholder="Passcode"
+                    placeholder={t('Passcode')}
                     icon="lock-closed-outline"
                     error={revealError ?? undefined}
                   />
                   <Button
-                    label="Reveal"
+                    label={t('Reveal')}
                     variant="ghost"
                     disabled={revealPasscode.length === 0}
                     onPress={handleReveal}
@@ -162,10 +180,8 @@ export default function Settings() {
                   <Text style={styles.phrase} selectable>
                     {revealedPhrase}
                   </Text>
-                  <Text style={styles.phraseWarning}>
-                    Anyone who sees this owns your funds. Close this screen when you are done.
-                  </Text>
-                  <Button label="Hide" variant="ghost" onPress={() => setRevealedPhrase(null)} />
+                  <Text style={styles.phraseWarning}>{t('Anyone who sees this owns your funds. Close this screen when you are done.')}</Text>
+                  <Button label={t('Hide')} variant="ghost" onPress={() => setRevealedPhrase(null)} />
                 </>
               )}
             </Card>
@@ -180,22 +196,22 @@ export default function Settings() {
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Lock now</Text>
-              <Text style={styles.rowSubtitle}>Clears the key from memory</Text>
+              <Text style={styles.rowTitle}>{t('Lock now')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Clears the key from memory')}</Text>
             </View>
             <Ionicons name="lock-closed-outline" size={20} color={colors.textMuted} />
           </Pressable>
         </Section>
 
-        <Section title="Support">
+        <Section title={t('Support')}>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() => router.push('/support')}
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Help</Text>
-              <Text style={styles.rowSubtitle}>What can and cannot be recovered</Text>
+              <Text style={styles.rowTitle}>{t('Help')}</Text>
+              <Text style={styles.rowSubtitle}>{t('What can and cannot be recovered')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
@@ -206,8 +222,8 @@ export default function Settings() {
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Terms</Text>
-              <Text style={styles.rowSubtitle}>What this software does and does not do</Text>
+              <Text style={styles.rowTitle}>{t('Terms')}</Text>
+              <Text style={styles.rowSubtitle}>{t('What this software does and does not do')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
@@ -218,14 +234,14 @@ export default function Settings() {
             accessibilityRole="button"
           >
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Privacy</Text>
-              <Text style={styles.rowSubtitle}>Nothing is collected about you</Text>
+              <Text style={styles.rowTitle}>{t('Privacy')}</Text>
+              <Text style={styles.rowSubtitle}>{t('Nothing is collected about you')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
         </Section>
 
-        <Section title="Network">
+        <Section title={t('Network')}>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             onPress={() => router.push('/network')}
@@ -234,19 +250,16 @@ export default function Settings() {
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{network.name}</Text>
               <Text style={styles.rowSubtitle}>
-                {network.isMainnet ? 'Tap to change network' : 'Test funds, no value'}
+                {network.isMainnet ? t('Tap to change network') : t('Test funds, no value')}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
         </Section>
 
-        <Button label="Erase wallet from this device" variant="danger" onPress={handleErase} />
+        <Button label={t('Erase wallet from this device')} variant="danger" onPress={handleErase} />
 
-        <Text style={styles.disclaimer}>
-          Ninja Wallet is unaudited software. Keys are generated and stored only on this device;
-          there is no backup service and no way to recover a lost recovery phrase.
-        </Text>
+        <Text style={styles.disclaimer}>{t('Ninja Wallet is unaudited software. Keys are generated and stored only on this device; there is no backup service and no way to recover a lost recovery phrase.')}</Text>
       </ScrollView>
     </ScreenBackground>
   );
@@ -266,7 +279,7 @@ function AddressRow({ label, value }: { label: string; value: string | null }) {
     <View style={styles.row}>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{label}</Text>
-        <Text style={styles.rowSubtitle}>{value === null ? 'Locked' : shortenAddress(value, 10, 8)}</Text>
+        <Text style={styles.rowSubtitle}>{value === null ? t('Locked') : shortenAddress(value, 10, 8)}</Text>
       </View>
     </View>
   );

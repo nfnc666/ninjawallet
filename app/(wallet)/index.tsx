@@ -22,6 +22,7 @@ import { useBitcoin } from '@/wallet/useBitcoin';
 import { useTokenBalances } from '@/wallet/useTokenBalances';
 import { useWallet } from '@/wallet/WalletContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { formatNumber, t } from '@/i18n';
 
 /**
  * figma 249:680 ("get started v2") — balance card over the action row and the
@@ -123,11 +124,11 @@ export default function Portfolio() {
         <View style={styles.topBar}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Network: ${network.name}. Change network`}
+            accessibilityLabel={t('Network: {name}. Change network', { name: network.name })}
             hitSlop={8}
             onPress={() => router.push('/network')}
           >
-            <Text style={styles.greeting}>Main balance</Text>
+            <Text style={styles.greeting}>{t('Main balance')}</Text>
             <View style={styles.networkRow}>
               <Text style={styles.networkName}>{network.name}</Text>
               <Ionicons name="chevron-down" size={16} color={colors.text} />
@@ -136,7 +137,7 @@ export default function Portfolio() {
           <View style={styles.topActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="History"
+              accessibilityLabel={t('History')}
               hitSlop={12}
               onPress={() => router.push('/history')}
             >
@@ -144,7 +145,7 @@ export default function Portfolio() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Settings"
+              accessibilityLabel={t('Settings')}
               hitSlop={12}
               onPress={() => router.push('/(wallet)/settings')}
             >
@@ -162,12 +163,12 @@ export default function Portfolio() {
           >
             <View style={styles.balanceHead}>
               <Text style={styles.balanceLabel}>
-                {showFiat ? 'Total balance' : 'Test balance — not real money'}
+                {showFiat ? t('Total balance') : t('Test balance — not real money')}
               </Text>
               <Pressable
                 accessibilityRole="switch"
                 accessibilityState={{ checked: hideBalances }}
-                accessibilityLabel="Hide balances"
+                accessibilityLabel={t('Hide balances')}
                 hitSlop={12}
                 onPress={() => setHideBalances(!hideBalances)}
               >
@@ -201,10 +202,7 @@ export default function Portfolio() {
                   size={14}
                   color={colors.text}
                 />
-                <Text style={styles.dayChangeText}>
-                  {formatFiat(Math.abs(dayChange.amount), currency)} (
-                  {Math.abs(dayChange.percent).toFixed(2)}%) today
-                </Text>
+                <Text style={styles.dayChangeText}>{t('{value} ({percent}%) today', { value: formatFiat(Math.abs(dayChange.amount), currency), percent: formatNumber(Math.abs(dayChange.percent)) })}</Text>
               </View>
             ) : null}
 
@@ -215,17 +213,13 @@ export default function Portfolio() {
             ) : null}
 
             {showFiat && nativeFiat === null && nativeAmount !== null ? (
-              <Text style={styles.balanceSub}>
-                {priceError ?? 'Price unavailable'} — showing coin amount only
-              </Text>
+              <Text style={styles.balanceSub}>{t('{value} — showing coin amount only', { value: priceError ?? t('Price unavailable') })}</Text>
             ) : null}
 
             {/* A total that silently drops an asset is worse than one that says
               which asset it dropped. */}
             {nativeFiat !== null && unpriced.length > 0 ? (
-              <Text style={styles.balanceSub}>
-                Not counted: {unpriced.join(', ')} — no price available
-              </Text>
+              <Text style={styles.balanceSub}>{t('Not counted: {unpriced} — no price available', { unpriced: unpriced.join(', ') })}</Text>
             ) : null}
 
             {addresses !== null ? (
@@ -244,47 +238,44 @@ export default function Portfolio() {
         <View style={styles.actions}>
           <ActionButton
             icon="arrow-up"
-            label="Send"
+            label={t('Send')}
             onPress={() => router.push(`/send/${network.currencySymbol}`)}
           />
           <ActionButton
             icon="arrow-down"
-            label="Receive"
+            label={t('Receive')}
             onPress={() => router.push(`/receive/${network.currencySymbol}`)}
           />
           <ActionButton
             icon="swap-horizontal"
-            label="Swap"
+            label={t('Swap')}
             onPress={() => router.push('/(wallet)/swap')}
           />
-          <ActionButton icon="card-outline" label="Buy" onPress={() => router.push('/buy')} />
+          <ActionButton icon="card-outline" label={t('Buy')} onPress={() => router.push('/buy')} />
         </View>
 
         {isEmpty ? (
           <Rise delay={80}>
             <View style={styles.fund} accessibilityRole="summary">
               <View style={styles.fundText}>
-                <Text style={styles.fundTitle}>Your wallet is ready</Text>
-                <Text style={styles.fundBody}>
-                  Add your first coins: buy with a card, or receive from another wallet or
-                  exchange.
-                </Text>
+                <Text style={styles.fundTitle}>{t('Your wallet is ready')}</Text>
+                <Text style={styles.fundBody}>{t('Add your first coins: buy with a card, or receive from another wallet or exchange.')}</Text>
               </View>
               <View style={styles.fundActions}>
                 <Pressable
                   style={[styles.fundButton, styles.fundButtonPrimary]}
                   accessibilityRole="button"
-                  accessibilityLabel="Buy crypto"
+                  accessibilityLabel={t('Buy crypto')}
                   onPress={() => router.push('/buy')}
                 >
-                  <Text style={styles.fundButtonPrimaryText}>Buy crypto</Text>
+                  <Text style={styles.fundButtonPrimaryText}>{t('Buy crypto')}</Text>
                 </Pressable>
                 <Pressable
                   style={styles.fundButton}
                   accessibilityRole="button"
                   onPress={() => router.push(`/receive/${network.currencySymbol}`)}
                 >
-                  <Text style={styles.fundButtonText}>Deposit</Text>
+                  <Text style={styles.fundButtonText}>{t('Deposit')}</Text>
                 </Pressable>
               </View>
             </View>
@@ -292,9 +283,9 @@ export default function Portfolio() {
         ) : null}
 
         <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Assets</Text>
+          <Text style={styles.sectionTitle}>{t('Assets')}</Text>
           <Pressable accessibilityRole="button" hitSlop={12} onPress={() => router.push('/assets')}>
-            <Text style={styles.seeAll}>See all</Text>
+            <Text style={styles.seeAll}>{t('See all')}</Text>
           </Pressable>
         </View>
 
@@ -341,10 +332,7 @@ export default function Portfolio() {
             accessibilityRole="button"
           >
             <CoinIcon symbol={network.currencySymbol} size={28} />
-            <Text style={styles.faucetText}>
-              You are on {network.name}. Coins here have no value — get some free from a faucet to
-              try a transfer.
-            </Text>
+            <Text style={styles.faucetText}>{t('You are on {name}. Coins here have no value — get some free from a faucet to try a transfer.', { name: network.name })}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
@@ -375,7 +363,9 @@ function ActionButton({
       <View style={styles.actionCircle}>
         <Ionicons name={icon} size={22} color={colors.text} />
       </View>
-      <Text style={styles.actionLabel}>{label}</Text>
+      <Text style={styles.actionLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {label}
+      </Text>
     </PressableScale>
   );
 }
