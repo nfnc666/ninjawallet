@@ -7,7 +7,7 @@ import { msg } from '@/i18n';/**
  * contacts by default; a test checks that each default endpoint in the code
  * is named here, so a new service cannot be added without being disclosed.
  */
-export const PRIVACY_UPDATED = msg('7 December 2026');
+export const PRIVACY_UPDATED = msg('25 December 2026');
 
 export const PRIVACY_SUMMARY =
   msg('Ninja Wallet has no account, no server and no analytics. The developers do not collect, store or receive any of your data.');

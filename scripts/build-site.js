@@ -41,7 +41,7 @@ function render(markdown) {
 }
 
 const page = (title, body) => `<!doctype html>
-<html lang="en">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -63,12 +63,63 @@ ${body}
 `;
 
 const root = path.join(__dirname, '..', 'docs');
+
+/** The app's German table, read from its source so the pages cannot drift from the app. */
+function germanTable() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n', 'de.ts'), 'utf8');
+  const literal = source.slice(source.indexOf('{', source.indexOf('export const de')), source.lastIndexOf('}') + 1);
+  return new Function(`return ${literal};`)();
+}
+
+/**
+ * The privacy policy in German, sentence for sentence from the app's table.
+ * Throws for a line with no German, so a new English sentence cannot ship
+ * half-translated.
+ */
+function germanPolicy(english) {
+  const de = germanTable();
+  const fixed = {
+    'Ninja Wallet – Privacy Policy': 'Ninja Wallet – Datenschutzerklärung',
+    Service: 'Dienst',
+    Host: 'Host',
+    Purpose: 'Zweck',
+  };
+  const say = (text) => {
+    const clean = text.trim();
+    if (clean === '' || /^[-\s|]+$/.test(clean)) return text;
+    const found = fixed[clean] ?? de[clean];
+    if (found === undefined) {
+      // Names of services and hosts are the same in every language.
+      if (/^[\w.-]+$/.test(clean)) return text;
+      throw new Error(`No German for: ${clean}`);
+    }
+    return text.replace(clean, found);
+  };
+  return english
+    .split('\n')
+    .map((line) => {
+      const heading = /^(#{1,3} )(.*)$/.exec(line);
+      if (heading) return heading[1] + say(heading[2]);
+      const updated = /^_Last updated: (.*)_$/.exec(line);
+      if (updated) return `_Zuletzt aktualisiert: ${say(updated[1])}_`;
+      const bold = /^\*\*(.*)\*\*$/.exec(line);
+      if (bold) return `**${say(bold[1])}**`;
+      if (line.startsWith('|')) return line.split('|').map(say).join('|');
+      return say(line);
+    })
+    .join('\n');
+}
+
 fs.mkdirSync(path.join(root, 'site'), { recursive: true });
-fs.writeFileSync(
-  path.join(root, 'site', 'privacy.html'),
-  page('Ninja Wallet – Privacy Policy', render(fs.readFileSync(path.join(root, 'privacy-policy.md'), 'utf8'))),
-);
-fs.writeFileSync(
-  path.join(root, 'site', 'support.html'),
-  page('Ninja Wallet – Support', render(fs.readFileSync(path.join(root, 'support.md'), 'utf8'))),
-);
+const policy = fs.readFileSync(path.join(root, 'privacy-policy.md'), 'utf8');
+const policyDe = germanPolicy(policy);
+fs.writeFileSync(path.join(root, 'privacy-policy.de.md'), policyDe);
+const pages = [
+  ['privacy.html', 'Ninja Wallet – Privacy Policy', policy],
+  ['privacy.de.html', 'Ninja Wallet – Datenschutzerklärung', policyDe],
+  ['support.html', 'Ninja Wallet – Support', fs.readFileSync(path.join(root, 'support.md'), 'utf8')],
+  ['support.de.html', 'Ninja Wallet – Hilfe', fs.readFileSync(path.join(root, 'support.de.md'), 'utf8')],
+];
+for (const [file, title, markdown] of pages) {
+  fs.writeFileSync(path.join(root, 'site', file), page(title, render(markdown)));
+}

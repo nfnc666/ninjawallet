@@ -1,6 +1,6 @@
 # Ninja Wallet – Privacy Policy
 
-_Last updated: 7 December 2026_
+_Last updated: 25 December 2026_
 
 **Ninja Wallet has no account, no server and no analytics. The developers do not collect, store or receive any of your data.**
 

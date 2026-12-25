@@ -181,7 +181,7 @@ export const de: Record<string, string> = {
   'Hide balances':
     'Guthaben verbergen',
   '{value} ({percent}%) today':
-    '{value} ({percent} %) heute',
+    '{value} ({percent}%) heute',
   '{value} — showing coin amount only':
     '{value} – nur Coin-Menge angezeigt',
   'Price unavailable':
@@ -317,13 +317,13 @@ export const de: Record<string, string> = {
   'Minimum received':
     'Mindestens erhalten',
   'Worst case':
-    'Schlechtester Fall',
+    'Schlimmstenfalls',
   '−{quote}% vs quote':
-    '−{quote} % gegenüber dem Angebot',
+    '−{quote}% zum Angebot',
   'Ninja Wallet fee':
     'Ninja-Wallet-Gebühr',
   '{value}% of what you receive, already included':
-    '{value} % von dem, was du erhältst, bereits eingerechnet',
+    '{value}% von dem, was du erhältst, bereits eingerechnet',
   'Only the minimum is guaranteed. Anything better is the route doing well, not a promise.':
     'Nur der Mindestbetrag ist garantiert. Alles darüber ist eine gut laufende Route, kein Versprechen.',
   'Waiting for the approval to confirm…':
@@ -926,8 +926,8 @@ export const de: Record<string, string> = {
     'Hoch {value}',
   'Go back':
     'Zurück',
-  '7 December 2026':
-    '7. Dezember 2026',
+  '25 December 2026':
+    '25. Dezember 2026',
   'Ninja Wallet has no account, no server and no analytics. The developers do not collect, store or receive any of your data.':
     'Ninja Wallet hat kein Konto, keinen Server und keine Analyse. Die Entwickler erfassen, speichern oder erhalten keine deiner Daten.',
   'Balances, fees and sending transactions on Ethereum and the other EVM networks':
@@ -1159,7 +1159,7 @@ export const de: Record<string, string> = {
   'Slippage must be a positive whole number of basis points.':
     'Die Abweichung muss eine positive ganze Zahl in Basispunkten sein.',
   'Slippage above {value}% is refused — it invites a sandwich attack.':
-    'Eine Abweichung über {value} % wird abgelehnt – sie lädt zu einem Sandwich-Angriff ein.',
+    'Eine Abweichung über {value}% wird abgelehnt – sie lädt zu einem Sandwich-Angriff ein.',
   'Quote is missing a usable {field}.':
     'Im Angebot fehlt ein brauchbarer Wert: {field}.',
   'The swap service is busy. Try again in a moment.':

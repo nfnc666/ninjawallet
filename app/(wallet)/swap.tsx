@@ -287,7 +287,7 @@ function SwapForm() {
                   }}
                   style={[styles.chip, bps === slippageBps && styles.chipActive]}
                 >
-                  <Text style={styles.chipText}>{bps / 100}%</Text>
+                  <Text style={styles.chipText}>{String(bps / 100).replace('.', decimalMark())}%</Text>
                 </Pressable>
               ))}
             </View>
@@ -312,7 +312,7 @@ function SwapForm() {
               {quote.operatorFeeBps > 0 ? (
                 <QuoteRow
                   label={t('Ninja Wallet fee')}
-                  value={t('{value}% of what you receive, already included', { value: quote.operatorFeeBps / 100 })}
+                  value={t('{value}% of what you receive, already included', { value: String(quote.operatorFeeBps / 100).replace('.', decimalMark()) })}
                 />
               ) : null}
               <Text style={styles.quoteNote}>{t('Only the minimum is guaranteed. Anything better is the route doing well, not a promise.')}</Text>

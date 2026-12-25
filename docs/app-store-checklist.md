@@ -68,6 +68,10 @@ sending, for any coin.
 - `docs/store-screenshots/` – six screenshots at 1320 × 2868 (iPhone 6.9"),
   rendered from the app's own code with sample balances. They have no status
   bar; replace them with captures from a real iPhone if you prefer.
+- German versions of all of the above: the German section of
+  `docs/app-store-listing.md`, `docs/store-screenshots/de/`,
+  `docs/site/privacy.de.html` and `docs/site/support.de.html` (put the support
+  email into `docs/support.de.md` as well).
 - `docs/site/privacy.html` and `docs/site/support.html` – pages to host
   anywhere public; their addresses are the privacy and support URLs. Put your
   support email into `docs/support.md` first, then run
